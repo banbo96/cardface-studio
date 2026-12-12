@@ -1,0 +1,49 @@
+# CardFace Studio 1.4（Build 6）
+
+一个在本人设备上自定义 Apple Wallet 银行卡/交通卡卡面的 iOS App。通过公开的 hotd0g 沙盒逃逸修改 Wallet 本地卡面缓存；不联网、不上传数据。
+
+## 发布资产
+
+- `CardFace-1.4-build6-unsigned.ipa`：**未签名 IPA**
+- `CardFace-1.4-build6-unsigned.ipa.sha256`：SHA-256 校验
+- `simulator-smoke.png`：CI 模拟器启动冒烟截图
+
+> **重要：未签名 IPA 不能直接安装运行。** GitHub Actions Runner 没有你的 Apple Development 证书/profile。请使用你自己的 Apple ID 以 **Apple Development** 开发签名重签后再安装；不要把签名 IPA/描述文件公开。
+
+## 功能
+
+- 自动发现 Wallet 银行卡/交通卡，预览当前卡面；
+- 相册选图、按卡面比例裁剪、应用；
+- 首次备份原图，之后每次应用保存历史快照；
+- 还原原始卡面或任意快照，支持还原全部；
+- 备份管理：查看大小/时间、导出/导入 `.cardfacebackup`、删除；
+- 批量应用：多选卡，一张图一次写入；
+- 尺寸自适应：按卡面现有 @2x/@3x 尺寸输出；
+- 签名自检：非开发签名/App ID 不匹配时红色提示。
+
+## 要求
+
+- iPhone，已在 **iPhone 18 Pro / iOS 27.2.1** 上实测；
+- 自己的 Apple ID + **Apple Development** 开发签名；
+- profile App ID 与 bundle ID 匹配（或 wildcard），`get-task-allow=true`；
+- 独立安装，不要用 LiveContainer；Ad Hoc/分发/企业签会被 VoiceShortcuts 拒绝；
+- 免费账号限制：每台设备 3 个 App、7 天有效。
+
+## CI
+
+- `macos-latest`
+- 最新稳定 Xcode（`latest-stable`）
+- 最新 XcodeGen（Homebrew）
+- 构建 iPhoneOS 未签名 App、打包 IPA
+- 模拟器安装/启动/截图冒烟
+- tag `v*` 自动创建 Release
+
+## 风险
+
+本项目使用未修补的 iOS 0-day，仅限本人设备、本人卡片、个性化用途。Apple 可能在后续系统修复；卡面修改不改变 Secure Element 余额/支付凭证，但异常时可能需要重新添加卡片。请先备份，风险自负，不提供担保。
+
+## 许可
+
+- hotd0g：Simon Münch（lostfnm），GPL-3.0
+- 裁剪组件参考 AirCard-iOS（Mak5er），MIT
+- 本项目按 GPL-3.0 分发，作者 banbo
