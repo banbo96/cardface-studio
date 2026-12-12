@@ -29,16 +29,19 @@ enum ImageEngine {
         }
     }
 
-    static func resizedPNG(_ image: UIImage, size: CGSize) -> Data? {
+    static func resizedImage(_ image: UIImage, size: CGSize) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = false
         let renderer = UIGraphicsImageRenderer(size: size, format: format)
-        let out = renderer.image { ctx in
+        return renderer.image { ctx in
             ctx.cgContext.interpolationQuality = .high
             image.draw(in: aspectFillRect(image: image, size: size))
         }
-        return out.pngData()
+    }
+
+    static func resizedPNG(_ image: UIImage, size: CGSize) -> Data? {
+        resizedImage(image, size: size).pngData()
     }
 
     static func thumbnail(_ image: UIImage, size: CGSize) -> UIImage {

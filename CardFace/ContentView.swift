@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import UIKit
+import UniformTypeIdentifiers
 
 struct ContentView: View {
     @StateObject private var service = WalletService()
@@ -119,6 +120,7 @@ struct ContentView: View {
                         .multilineTextAlignment(.center)
                 }
             }
+            .refreshable { await service.scanAsync() }
             .navigationTitle("卡面工坊")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -226,8 +228,14 @@ struct CardRow: View {
                 HStack(spacing: 6) {
                     Badge(text: card.isTransit ? "交通卡" : "银行卡",
                           color: card.isTransit ? .green : .blue)
+                    if card.artState == "modified" {
+                        Badge(text: "已更换", color: .orange)
+                    } else if card.artState == "original" {
+                        Badge(text: "原始", color: .green)
+                    } else {
+                        Badge(text: "未备份", color: .gray)
+                    }
                     if card.isDynamicCard { Badge(text: "动态卡面", color: .orange) }
-                    if card.hasBackup { Badge(text: "已备份", color: .orange) }
                     if card.has3x { Badge(text: "3x", color: .gray) }
                     if card.hasPDF { Badge(text: "PDF", color: .gray) }
                 }
@@ -270,8 +278,24 @@ struct CardDetailView: View {
     @State private var confirmApply = false
     @State private var confirmRestore = false
     @State private var backupKnown: Bool?
+    @State private var artStateNow: String?
+    @State private var cropAspect: CGFloat = 1536.0 / 969.0
+    @State private var artSizeText = "读取中…"
+    @State private var showFileImporter = false
+    @State private var targetSize = CGSize(width: 1536, height: 969)
+    @State private var finalPreview: UIImage?
+    @State private var showFinalPreview = false
 
     private var hasBackup: Bool { backupKnown ?? card.hasBackup }
+    private var displayedArtState: String { artStateNow ?? card.artState }
+
+    private var variantText: String {
+        var parts: [String] = []
+        if card.has2x { parts.append("@2x") }
+        if card.has3x { parts.append("@3x") }
+        if card.hasPDF { parts.append("PDF") }
+        return parts.isEmpty ? "无" : parts.joined(separator: " / ")
+    }
 
     var body: some View {
         ScrollView {
@@ -299,12 +323,46 @@ struct CardDetailView: View {
                 currentImage = await service.preview(cardID: card.id, highQuality: true)
                 currentImageLoaded = true
             }
+            let sizes = await service.artSizes(cardID: card.id)
+            targetSize = sizes.threeX
+            cropAspect = sizes.threeX.width / max(sizes.threeX.height, 1)
+            artSizeText = "\(Int(sizes.threeX.width))×\(Int(sizes.threeX.height))"
         }
         .onChange(of: photoItem) { _, item in loadPhoto(item) }
         .sheet(isPresented: $showCrop) {
             if let cropSource {
-                CardPhotoCropView(image: cropSource) { cropped in
+                CardPhotoCropView(image: cropSource, aspect: cropAspect) { cropped in
                     selectedImage = cropped
+                }
+            }
+        }
+        .fileImporter(
+            isPresented: $showFileImporter,
+            allowedContentTypes: [.image],
+            allowsMultipleSelection: false
+        ) { result in
+            handleFileImport(result)
+        }
+        .sheet(isPresented: $showFinalPreview) {
+            NavigationStack {
+                VStack(spacing: 12) {
+                    if let finalPreview {
+                        Image(uiImage: finalPreview)
+                            .resizable()
+                            .scaledToFit()
+                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                            .padding()
+                    }
+                    Text("这是按 \(artSizeText) 渲染的最终效果。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .navigationTitle("最终效果")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("完成") { showFinalPreview = false }
+                    }
                 }
             }
         }
@@ -312,7 +370,7 @@ struct CardDetailView: View {
             Button("备份原图并应用") { apply() }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("首次应用会把原卡面备份到 App 沙盒；重复应用不会覆盖原始备份。应用后需要强制退出 Wallet 再打开。")
+            Text("目标尺寸：\(artSizeText)（@3x）\n写入变体：\(variantText)\n原始备份：\(hasBackup ? "已有" : "首次应用时创建")\n\n首次应用会把原卡面备份到 App 沙盒；重复应用不会覆盖原始备份。应用后需要强制退出 Wallet 再打开。")
         }
         .confirmationDialog("还原原卡面？", isPresented: $confirmRestore) {
             Button("还原", role: .destructive) { restore() }
@@ -332,7 +390,8 @@ struct CardDetailView: View {
                 Badge(text: card.isTransit ? "交通卡" : "银行卡",
                       color: card.isTransit ? .green : .blue)
                 if hasBackup {
-                    Badge(text: "已备份原始卡面", color: .orange)
+                    Badge(text: displayedArtState == "original" ? "原始卡面" : "已更换",
+                          color: displayedArtState == "original" ? .green : .orange)
                 } else {
                     Badge(text: "尚未备份", color: .gray)
                 }
@@ -340,6 +399,11 @@ struct CardDetailView: View {
                 if card.has2x { Badge(text: "2x", color: .gray) }
                 if card.has3x { Badge(text: "3x", color: .gray) }
                 if card.hasPDF { Badge(text: "PDF", color: .gray) }
+            }
+            if card.isModified, let modified = card.lastModified {
+                Text("最后更换：\(modified.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             if card.isDynamicCard {
                 Text("Apple Card 使用动态 Metal 渲染，无法用静态图替换卡面。")
@@ -381,19 +445,45 @@ struct CardDetailView: View {
     }
 
     private var picker: some View {
-        PhotosPicker(selection: $photoItem, matching: .images) {
-            Label("从相册选择图片", systemImage: "photo.on.rectangle")
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(Color.accentColor.opacity(0.12))
-                .foregroundStyle(Color.accentColor)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+        VStack(spacing: 10) {
+            PhotosPicker(selection: $photoItem, matching: .images) {
+                Label("从相册选择图片", systemImage: "photo.on.rectangle")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(Color.accentColor.opacity(0.12))
+                    .foregroundStyle(Color.accentColor)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+            .disabled(isBusy || card.isDynamicCard)
+
+            Button {
+                showFileImporter = true
+            } label: {
+                Label("从文件 App 选择", systemImage: "folder")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(Color.secondary.opacity(0.10))
+                    .foregroundStyle(.primary)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+            .disabled(isBusy || card.isDynamicCard)
         }
-        .disabled(isBusy || card.isDynamicCard)
     }
 
     private var applyButtons: some View {
         VStack(spacing: 10) {
+            if selectedImage != nil {
+                Button {
+                    previewFinal()
+                } label: {
+                    Label("查看最终效果", systemImage: "eye")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 11)
+                }
+                .buttonStyle(.bordered)
+                .disabled(isBusy || card.isDynamicCard)
+            }
+
             Button {
                 confirmApply = true
             } label: {
@@ -413,6 +503,18 @@ struct CardDetailView: View {
             }
             .buttonStyle(.bordered)
             .disabled(!hasBackup || isBusy)
+
+            if service.lastRestoreUndo?.cardID == card.id {
+                Button {
+                    undoRestore()
+                } label: {
+                    Label("撤销还原", systemImage: "arrow.uturn.forward")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 11)
+                }
+                .buttonStyle(.bordered)
+                .disabled(isBusy)
+            }
         }
     }
 
@@ -430,14 +532,50 @@ struct CardDetailView: View {
         isBusy = true
         Task {
             defer { isBusy = false }
-            guard let data = try? await item.loadTransferable(type: Data.self),
-                  let image = ImageEngine.safeImageFromData(data, maxDimension: 2560) else {
+            guard let data = try? await item.loadTransferable(type: Data.self) else {
                 alert = AlertItem(title: "无法读取图片", message: "请换一张图片，或先把图片下载到相册。")
                 return
             }
-            cropSource = image
-            showCrop = true
+            await presentCrop(with: data)
         }
+    }
+
+    private func handleFileImport(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url) else {
+                alert = AlertItem(title: "无法读取文件", message: "请确认文件是图片，并重新选择。")
+                return
+            }
+            isBusy = true
+            Task {
+                defer { isBusy = false }
+                await presentCrop(with: data)
+            }
+        case .failure(let error):
+            alert = AlertItem(title: "无法读取文件", message: error.localizedDescription)
+        }
+    }
+
+    private func presentCrop(with data: Data) async {
+        guard let image = ImageEngine.safeImageFromData(data, maxDimension: 2560) else {
+            alert = AlertItem(title: "无法读取图片", message: "请换一张图片，或先把图片下载到相册。")
+            return
+        }
+        let sizes = await service.artSizes(cardID: card.id)
+        targetSize = sizes.threeX
+        cropAspect = sizes.threeX.width / max(sizes.threeX.height, 1)
+        cropSource = image
+        showCrop = true
+    }
+
+    private func previewFinal() {
+        guard let selectedImage else { return }
+        finalPreview = ImageEngine.resizedImage(selectedImage, size: targetSize)
+        showFinalPreview = true
     }
 
     private func apply() {
@@ -448,14 +586,15 @@ struct CardDetailView: View {
         guard let selectedImage else { return }
         isBusy = true
         Task {
-            let (ok, message) = await service.apply(cardID: card.id, image: selectedImage)
+            let outcome = await service.apply(cardID: card.id, image: selectedImage)
             isBusy = false
-            if ok {
+            if outcome.ok {
                 backupKnown = true
+                artStateNow = "modified"
                 currentImage = await service.preview(cardID: card.id, highQuality: true)
-                alert = AlertItem(title: "已应用", message: message + "。\n\n请从多任务强制退出 Wallet 再重新打开。")
+                alert = AlertItem(title: "已应用", message: outcome.message + "。\n\n请从多任务强制退出 Wallet 再重新打开。")
             } else {
-                alert = AlertItem(title: "应用失败", message: message)
+                alert = AlertItem(title: "应用失败", message: outcome.message)
             }
         }
     }
@@ -463,13 +602,29 @@ struct CardDetailView: View {
     private func restore() {
         isBusy = true
         Task {
-            let (ok, message) = await service.restore(cardID: card.id)
+            let outcome = await service.restore(cardID: card.id)
             isBusy = false
-            if ok {
+            if outcome.ok {
+                artStateNow = "original"
                 currentImage = await service.preview(cardID: card.id, highQuality: true)
-                alert = AlertItem(title: "已还原", message: message + "。\n\n请从多任务强制退出 Wallet 再重新打开。")
+                alert = AlertItem(title: "已还原", message: outcome.message + "。\n\n请从多任务强制退出 Wallet 再重新打开。")
             } else {
-                alert = AlertItem(title: "还原失败", message: message)
+                alert = AlertItem(title: "还原失败", message: outcome.message)
+            }
+        }
+    }
+
+    private func undoRestore() {
+        isBusy = true
+        Task {
+            let outcome = await service.undoLastRestore()
+            isBusy = false
+            if outcome.ok {
+                artStateNow = "modified"
+                currentImage = await service.preview(cardID: card.id, highQuality: true)
+                alert = AlertItem(title: "已撤销还原", message: outcome.message + "。\n\n请从多任务强制退出 Wallet 再重新打开。")
+            } else {
+                alert = AlertItem(title: "撤销失败", message: outcome.message)
             }
         }
     }

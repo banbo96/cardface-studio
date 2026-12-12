@@ -9,6 +9,8 @@ struct WalletCard: Identifiable, Equatable {
     let hasCache: Bool
     var hasBackup: Bool
     let backupCount: Int
+    var artState: String
+    var lastModified: Date?
 
     init(dict: [AnyHashable: Any]) {
         self.id = dict.str("id")
@@ -19,7 +21,13 @@ struct WalletCard: Identifiable, Equatable {
         self.hasCache = dict.bool("hasCache")
         self.hasBackup = dict.bool("hasBackup")
         self.backupCount = dict["backupCount"] as? Int ?? 0
+        let state = dict.str("artState")
+        self.artState = state.isEmpty ? (self.hasBackup ? "modified" : "unknown") : state
+        let stamp = (dict["lastModified"] as? NSNumber)?.doubleValue ?? 0
+        self.lastModified = stamp > 0 ? Date(timeIntervalSince1970: stamp) : nil
     }
+
+    var isModified: Bool { artState == "modified" }
 
     var isTransit: Bool {
         let haystack = (name + " " + organization + " " + passTypeIdentifier).lowercased()
@@ -60,6 +68,28 @@ struct AlertItem: Identifiable {
     let message: String
 }
 
+struct ApplyOutcome {
+    let ok: Bool
+    let message: String
+    let snapshot: String?
+}
+
+struct BatchApplyResult: Identifiable {
+    let id = UUID()
+    let cardID: String
+    let name: String
+    let ok: Bool
+    var message: String
+    var rolledBack = false
+}
+
+struct RestoreUndo: Identifiable {
+    let id = UUID()
+    let cardID: String
+    let cardName: String
+    let snapshot: String
+}
+
 enum AppVersion {
     static var short: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
@@ -86,6 +116,10 @@ struct BackupEntry: Identifiable {
     let totalSize: Int
     let modified: Date?
     let versions: [BackupVersion]
+
+    var totalSizeWithVersions: Int {
+        totalSize + versions.reduce(0) { $0 + $1.totalSize }
+    }
 }
 
 struct BackupArchive: Codable {

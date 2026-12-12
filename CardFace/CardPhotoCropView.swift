@@ -9,12 +9,15 @@ import UIKit
 /// the same scroll-view viewport, including the image's displayed orientation.
 struct CardPhotoCropView: View {
     let image: UIImage
+    var aspect: CGFloat = 1536.0 / 969.0
     let onUse: (UIImage) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @StateObject private var editor = CardPhotoCropState()
 
-    private let cardAspect: CGFloat = 1536.0 / 969.0
+    private var cardAspect: CGFloat {
+        aspect > 0 ? aspect : 1536.0 / 969.0
+    }
 
     var body: some View {
         NavigationStack {

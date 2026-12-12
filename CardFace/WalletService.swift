@@ -9,10 +9,13 @@ final class WalletService: ObservableObject {
     @Published var errorMessage: String?
     @Published var log: [String] = []
     @Published var thumbnailRevision = 0
+    @Published var lastRestoreUndo: RestoreUndo?
+    @Published var lastScanAt: Date?
 
     private let queue = DispatchQueue(label: "cardface.wallet.bridge")
     private let thumbnailCache = NSCache<NSString, UIImage>()
     private let thumbnailDirectory: URL
+    private var scanContinuation: CheckedContinuation<Void, Never>?
     private static var loggerInstalled = false
 
     init() {
@@ -40,6 +43,33 @@ final class WalletService: ObservableObject {
         log.suffix(count).joined(separator: "\n")
     }
 
+    func scanAsync() async {
+        guard !isScanning else { return }
+        await withCheckedContinuation { continuation in
+            scanContinuation = continuation
+            scan()
+        }
+    }
+
+    /// Free space available for important writes, in bytes. 0 means unknown.
+    func availableBytes() -> Int64 {
+        let keys: Set<URLResourceKey> = [.volumeAvailableCapacityForImportantUsageKey]
+        if let value = try? walletBackupDirectory.resourceValues(forKeys: keys)
+            .volumeAvailableCapacityForImportantUsage {
+            return value
+        }
+        let fallbackKeys: Set<URLResourceKey> = [.volumeAvailableCapacityKey]
+        if let value = try? walletBackupDirectory.resourceValues(forKeys: fallbackKeys)
+            .volumeAvailableCapacity {
+            return Int64(value)
+        }
+        return 0
+    }
+
+    func backupStorageBytes() -> Int64 {
+        loadBackups().reduce(0) { $0 + Int64($1.totalSizeWithVersions) }
+    }
+
     func scan() {
         guard !isScanning else { return }
         isScanning = true
@@ -50,6 +80,7 @@ final class WalletService: ObservableObject {
         queue.async {
             // Always reconnect: a previous siriactionsd interruption can leave a
             // dead NSXPCConnection cached, making every retry fail with 4097.
+            DispatchQueue.main.async { self.status = "正在连接 Wallet…" }
             hd_forget_connection()
             var raw = hd_wallet_list_cards()
             var dict = raw as? [AnyHashable: Any] ?? [:]
@@ -57,11 +88,13 @@ final class WalletService: ObservableObject {
 
             if !dict.bool("ok"), SignatureIdentity.canScan, Self.isTransient(dict) {
                 retried = true
+                DispatchQueue.main.async { self.status = "连接中断，正在重试…" }
                 hd_forget_connection()
                 raw = hd_wallet_list_cards()
                 dict = raw as? [AnyHashable: Any] ?? [:]
             }
 
+            DispatchQueue.main.async { self.status = "正在解析卡片…" }
             let ok = dict.bool("ok")
             var parsed: [WalletCard] = []
             if let arr = dict["cards"] as? [[AnyHashable: Any]] {
@@ -89,6 +122,9 @@ final class WalletService: ObservableObject {
             let elapsed = Date().timeIntervalSince(scanStart)
             DispatchQueue.main.async {
                 self.isScanning = false
+                self.lastScanAt = Date()
+                self.scanContinuation?.resume()
+                self.scanContinuation = nil
                 if retried {
                     self.log.append("扫描连接中断，已自动重连重试一次。")
                 }
@@ -202,12 +238,25 @@ final class WalletService: ObservableObject {
         return (CGSize(width: 1024, height: 646), CGSize(width: 1536, height: 969))
     }
 
-    func apply(cardID: String, image: UIImage) async -> (Bool, String) {
+    func apply(cardID: String, image: UIImage) async -> ApplyOutcome {
         let sizes = await artSizes(cardID: cardID)
         guard let png3x = ImageEngine.resizedPNG(image, size: sizes.threeX),
               let png2x = ImageEngine.resizedPNG(image, size: sizes.twoX),
               let pdf = ImageEngine.pdf(image, size: sizes.threeX) else {
-            return (false, "图片编码失败，请换一张图片重试。")
+            return ApplyOutcome(ok: false, message: "图片编码失败，请换一张图片重试。", snapshot: nil)
+        }
+
+        let payloadBytes = Int64(png2x.count + png3x.count + pdf.count)
+        let required = payloadBytes * 2 + 32 * 1024 * 1024
+        let available = availableBytes()
+        if available > 0 && available < required {
+            let need = ByteCountFormatter.string(fromByteCount: required, countStyle: .file)
+            let free = ByteCountFormatter.string(fromByteCount: available, countStyle: .file)
+            return ApplyOutcome(
+                ok: false,
+                message: "可用空间不足：需要约 \(need)，当前可用 \(free)。请先在“备份管理”清理旧快照。",
+                snapshot: nil
+            )
         }
 
         let raw: [AnyHashable: Any] = await withCheckedContinuation { cont in
@@ -221,7 +270,19 @@ final class WalletService: ObservableObject {
         if ok {
             invalidateThumbnail(cardID)
             await refreshBackup(cardID)
-            return (true, "已备份原卡面并写入新卡面")
+            if let index = cards.firstIndex(where: { $0.id == cardID }) {
+                cards[index].artState = "modified"
+                cards[index].lastModified = Date()
+            }
+            if lastRestoreUndo?.cardID == cardID {
+                lastRestoreUndo = nil
+            }
+            let snapshot = raw.str("snapshot")
+            let message = snapshot.isEmpty
+                ? "已备份原卡面并写入新卡面"
+                : "已保存当前卡面快照并写入新卡面"
+            return ApplyOutcome(ok: true, message: message,
+                                snapshot: snapshot.isEmpty ? nil : snapshot)
         }
         let errors = raw["errors"] as? [String] ?? []
         let fallback = raw.str("error")
@@ -229,27 +290,67 @@ final class WalletService: ObservableObject {
         if raw.bool("rolledBack") {
             message = "写入失败，已自动回滚到原卡面。\n" + message
         }
-        return (false, message)
+        return ApplyOutcome(ok: false, message: message, snapshot: nil)
     }
 
-    func applyBatch(cardIDs: [String], image: UIImage,
-                    progress: @MainActor (Int, Int) -> Void) async -> (Int, [String]) {
-        var success = 0
-        var failures: [String] = []
-        for (index, cardID) in cardIDs.enumerated() {
-            progress(index, cardIDs.count)
-            let (ok, message) = await apply(cardID: cardID, image: image)
-            if ok {
-                success += 1
+    func applyBatch(cards: [WalletCard], image: UIImage,
+                    progress: @MainActor (Int, Int) -> Void) async
+        -> (results: [BatchApplyResult], rolledBack: Bool, cancelled: Bool) {
+        var results: [BatchApplyResult] = []
+        var successes: [(WalletCard, ApplyOutcome)] = []
+        var cancelled = false
+
+        for (index, card) in cards.enumerated() {
+            if Task.isCancelled {
+                cancelled = true
+                break
+            }
+            progress(index, cards.count)
+            let outcome = await apply(cardID: card.id, image: image)
+            if outcome.ok {
+                successes.append((card, outcome))
+                results.append(BatchApplyResult(
+                    cardID: card.id, name: card.name, ok: true, message: outcome.message
+                ))
             } else {
-                failures.append("\(cardID)：\(message)")
+                results.append(BatchApplyResult(
+                    cardID: card.id, name: card.name, ok: false, message: outcome.message
+                ))
+                break
             }
         }
-        progress(cardIDs.count, cardIDs.count)
-        return (success, failures)
+
+        let failed = cancelled || results.contains { !$0.ok }
+        var rolledBack = false
+        if failed && !successes.isEmpty {
+            // Restore every card already changed in this batch to its pre-batch art.
+            var rollbackOK = true
+            for (card, outcome) in successes.reversed() {
+                let rollback: ApplyOutcome
+                if let snapshot = outcome.snapshot, !snapshot.isEmpty {
+                    rollback = await restoreSnapshot(cardID: card.id, snapshot: snapshot,
+                                                     recordUndo: false)
+                } else {
+                    // First-time apply: the pre-batch state is the original backup.
+                    rollback = await restore(cardID: card.id, recordUndo: false)
+                }
+                if let index = results.firstIndex(where: { $0.cardID == card.id }) {
+                    if rollback.ok {
+                        results[index].rolledBack = true
+                    } else {
+                        rollbackOK = false
+                        results[index].message += "（回滚失败：\(rollback.message)）"
+                    }
+                }
+            }
+            rolledBack = rollbackOK
+        }
+
+        progress(cards.count, cards.count)
+        return (results, rolledBack, cancelled)
     }
 
-    func restore(cardID: String) async -> (Bool, String) {
+    func restore(cardID: String, recordUndo: Bool = true) async -> ApplyOutcome {
         let raw: [AnyHashable: Any] = await withCheckedContinuation { cont in
             queue.async {
                 let r = hd_wallet_restore_card(cardID)
@@ -260,10 +361,24 @@ final class WalletService: ObservableObject {
         if ok {
             invalidateThumbnail(cardID)
             await refreshBackup(cardID)
-            return (true, "已恢复原卡面")
+            if let index = cards.firstIndex(where: { $0.id == cardID }) {
+                cards[index].artState = "original"
+                cards[index].lastModified = Date()
+            }
+            let snapshot = raw.str("snapshot")
+            if recordUndo, !snapshot.isEmpty {
+                let name = cards.first(where: { $0.id == cardID })?.name ?? cardID
+                lastRestoreUndo = RestoreUndo(cardID: cardID, cardName: name, snapshot: snapshot)
+            }
+            return ApplyOutcome(ok: true, message: "已恢复原卡面",
+                                snapshot: snapshot.isEmpty ? nil : snapshot)
         }
         let errors = raw["errors"] as? [String] ?? []
-        return (false, errors.isEmpty ? "还原失败（可能没有备份）" : errors.joined(separator: "\n"))
+        return ApplyOutcome(
+            ok: false,
+            message: errors.isEmpty ? "还原失败（可能没有备份）" : errors.joined(separator: "\n"),
+            snapshot: nil
+        )
     }
 
     // MARK: - Backup management
@@ -430,56 +545,146 @@ final class WalletService: ObservableObject {
 
         let fm = FileManager.default
         try? fm.createDirectory(at: walletBackupDirectory, withIntermediateDirectories: true)
+        let staging = walletBackupDirectory.appendingPathComponent(
+            ".import-\(UUID().uuidString)", isDirectory: true
+        )
+        do {
+            try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+        } catch {
+            return (false, "无法创建临时导入目录。")
+        }
+        defer { try? fm.removeItem(at: staging) }
 
-        var added = 0
-        var skipped = 0
+        func safeName(_ name: String) -> Bool {
+            !name.isEmpty && !name.contains("/") && !name.contains("..")
+        }
+
+        func countFiles(_ dir: URL) -> Int {
+            let files = (try? fm.contentsOfDirectory(
+                at: dir, includingPropertiesForKeys: [.isRegularFileKey],
+                options: [.skipsHiddenFiles]
+            )) ?? []
+            return files.reduce(0) { partial, file in
+                let values = try? file.resourceValues(forKeys: [.isRegularFileKey])
+                return partial + (values?.isRegularFile == true ? 1 : 0)
+            }
+        }
+
         var invalid = 0
+        var stagedFiles = 0
         for card in archive.cards {
-            guard !card.safeID.isEmpty,
-                  !card.safeID.contains("/"),
-                  !card.safeID.contains("..") else { invalid += 1; continue }
-            let dir = walletBackupDirectory.appendingPathComponent(card.safeID, isDirectory: true)
-            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            guard safeName(card.safeID) else { invalid += 1; continue }
+            let stagedCard = staging.appendingPathComponent(card.safeID, isDirectory: true)
+            try? fm.createDirectory(at: stagedCard, withIntermediateDirectories: true)
 
             for (name, fileData) in card.files {
-                guard !name.isEmpty, !name.contains("/"), !name.contains("..") else {
+                guard safeName(name), !fileData.isEmpty,
+                      fileData.count <= 64 * 1024 * 1024 else {
                     invalid += 1
                     continue
                 }
-                let dst = dir.appendingPathComponent(name)
-                if fm.fileExists(atPath: dst.path) {
-                    skipped += 1
-                    continue
-                }
-                if (try? fileData.write(to: dst)) != nil {
-                    added += 1
-                } else {
+                let dst = stagedCard.appendingPathComponent(name)
+                guard !fm.fileExists(atPath: dst.path) else { continue }
+                do {
+                    try fileData.write(to: dst, options: .atomic)
+                    stagedFiles += 1
+                } catch {
                     invalid += 1
                 }
             }
 
             for version in card.versions ?? [] {
-                guard !version.name.isEmpty,
-                      !version.name.contains("/"),
-                      !version.name.contains("..") else { invalid += 1; continue }
-                let versionDir = dir.appendingPathComponent("snapshots", isDirectory: true)
+                guard safeName(version.name) else { invalid += 1; continue }
+                let stagedVersion = stagedCard
+                    .appendingPathComponent("snapshots", isDirectory: true)
                     .appendingPathComponent(version.name, isDirectory: true)
-                try? fm.createDirectory(at: versionDir, withIntermediateDirectories: true)
+                try? fm.createDirectory(at: stagedVersion, withIntermediateDirectories: true)
                 for (name, fileData) in version.files {
-                    guard !name.isEmpty, !name.contains("/"), !name.contains("..") else {
+                    guard safeName(name), !fileData.isEmpty,
+                          fileData.count <= 64 * 1024 * 1024 else {
                         invalid += 1
                         continue
                     }
-                    let dst = versionDir.appendingPathComponent(name)
-                    if fm.fileExists(atPath: dst.path) {
-                        skipped += 1
-                        continue
-                    }
-                    if (try? fileData.write(to: dst)) != nil {
-                        added += 1
-                    } else {
+                    let dst = stagedVersion.appendingPathComponent(name)
+                    guard !fm.fileExists(atPath: dst.path) else { continue }
+                    do {
+                        try fileData.write(to: dst, options: .atomic)
+                        stagedFiles += 1
+                    } catch {
                         invalid += 1
                     }
+                }
+            }
+        }
+
+        guard stagedFiles > 0 else {
+            return (false, invalid > 0 ? "备份内容无效，未导入任何文件。" : "没有可导入的备份文件。")
+        }
+
+        // Move validated staging content into place. Existing files are never overwritten.
+        var added = 0
+        var skipped = 0
+        let stagedCards = (try? fm.contentsOfDirectory(
+            at: staging, includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+
+        for stagedCard in stagedCards {
+            let values = try? stagedCard.resourceValues(forKeys: [.isDirectoryKey])
+            guard values?.isDirectory == true else { continue }
+            let dstCard = walletBackupDirectory.appendingPathComponent(stagedCard.lastPathComponent,
+                                                                     isDirectory: true)
+            if !fm.fileExists(atPath: dstCard.path) {
+                do {
+                    try fm.moveItem(at: stagedCard, to: dstCard)
+                    added += countFiles(dstCard)
+                    continue
+                } catch {
+                    invalid += 1
+                    continue
+                }
+            }
+
+            let items = (try? fm.contentsOfDirectory(
+                at: stagedCard, includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey],
+                options: [.skipsHiddenFiles]
+            )) ?? []
+            for item in items {
+                let name = item.lastPathComponent
+                if name == "snapshots" {
+                    let versions = (try? fm.contentsOfDirectory(
+                        at: item, includingPropertiesForKeys: [.isDirectoryKey],
+                        options: [.skipsHiddenFiles]
+                    )) ?? []
+                    let dstSnapshots = dstCard.appendingPathComponent("snapshots", isDirectory: true)
+                    try? fm.createDirectory(at: dstSnapshots, withIntermediateDirectories: true)
+                    for version in versions {
+                        let dstVersion = dstSnapshots.appendingPathComponent(version.lastPathComponent,
+                                                                            isDirectory: true)
+                        if fm.fileExists(atPath: dstVersion.path) {
+                            skipped += countFiles(version)
+                            continue
+                        }
+                        do {
+                            try fm.moveItem(at: version, to: dstVersion)
+                            added += countFiles(dstVersion)
+                        } catch {
+                            invalid += 1
+                        }
+                    }
+                    continue
+                }
+
+                let dst = dstCard.appendingPathComponent(name)
+                if fm.fileExists(atPath: dst.path) {
+                    skipped += 1
+                    continue
+                }
+                do {
+                    try fm.moveItem(at: item, to: dst)
+                    added += 1
+                } catch {
+                    invalid += 1
                 }
             }
         }
@@ -505,7 +710,8 @@ final class WalletService: ObservableObject {
         }
     }
 
-    func restoreSnapshot(cardID: String, snapshot: String) async -> (Bool, String) {
+    func restoreSnapshot(cardID: String, snapshot: String,
+                         recordUndo: Bool = true) async -> ApplyOutcome {
         let raw: [AnyHashable: Any] = await withCheckedContinuation { cont in
             queue.async {
                 let r = hd_wallet_restore_snapshot(cardID, snapshot)
@@ -516,12 +722,55 @@ final class WalletService: ObservableObject {
         if ok {
             invalidateThumbnail(cardID)
             await refreshBackup(cardID)
-            return (true, "已还原到快照 \(snapshot)")
+            if let index = cards.firstIndex(where: { $0.id == cardID }) {
+                cards[index].artState = "modified"
+                cards[index].lastModified = Date()
+            }
+            let previous = raw.str("previousSnapshot")
+            if recordUndo, !previous.isEmpty {
+                let name = cards.first(where: { $0.id == cardID })?.name ?? cardID
+                lastRestoreUndo = RestoreUndo(cardID: cardID, cardName: name,
+                                              snapshot: previous)
+            }
+            return ApplyOutcome(ok: true, message: "已还原到快照 \(snapshot)",
+                                snapshot: previous.isEmpty ? nil : previous)
         }
         let errors = raw["errors"] as? [String] ?? []
         let fallback = raw.str("error")
-        return (false, errors.isEmpty ? (fallback.isEmpty ? "还原快照失败" : fallback)
-                                      : errors.joined(separator: "\n"))
+        return ApplyOutcome(
+            ok: false,
+            message: errors.isEmpty ? (fallback.isEmpty ? "还原快照失败" : fallback)
+                                    : errors.joined(separator: "\n"),
+            snapshot: nil
+        )
+    }
+
+    func undoLastRestore() async -> ApplyOutcome {
+        guard let undo = lastRestoreUndo else {
+            return ApplyOutcome(ok: false, message: "没有可撤销的还原操作。", snapshot: nil)
+        }
+        lastRestoreUndo = nil
+        let outcome = await restoreSnapshot(cardID: undo.cardID, snapshot: undo.snapshot,
+                                            recordUndo: false)
+        lastRestoreUndo = nil
+        return outcome
+    }
+
+    @discardableResult
+    func pruneSnapshots(keep: Int = 3) -> (removed: Int, freed: Int64) {
+        var removed = 0
+        var freed: Int64 = 0
+        for entry in loadBackups() {
+            let newestFirst = entry.versions.sorted {
+                ($0.modified ?? .distantPast) > ($1.modified ?? .distantPast)
+            }
+            for version in newestFirst.dropFirst(max(keep, 0)) {
+                guard deleteSnapshot(entry, version: version) else { continue }
+                removed += 1
+                freed += Int64(version.totalSize)
+            }
+        }
+        return (removed, freed)
     }
 
     @discardableResult

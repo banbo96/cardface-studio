@@ -5,7 +5,7 @@ A personal iOS app for customizing Apple Wallet card artwork on **your own devic
 > **Research / exploit project — not an App Store app.**
 > This project uses the public hotd0g sandbox escape (an unpatched iOS 0-day at the time of writing) to modify Wallet's local card-art cache. It is not affiliated with Apple. Use only on devices and cards you own; back up your card art; use at your own risk. Do not use it for fraud, unauthorized access, or bypassing payment controls.
 
-Author: **banbo** · Version **1.2 (Build 9)** · Tested on **iPhone 18 Pro, iOS 27.2.1**.
+Author: **banbo** · Version **1.2 (Build 10)** · Tested on **iPhone 18 Pro, iOS 27.2.1**.
 
 ---
 
@@ -22,6 +22,11 @@ Author: **banbo** · Version **1.2 (Build 9)** · Tested on **iPhone 18 Pro, iOS
 - 备份管理：查看备份大小/时间，导出/导入 `.cardfacebackup`，删除备份或快照；
 - 批量应用：多选卡片，用同一张图一次写入；
 - 尺寸自适应：读取每张卡现有 `@2x`/`@3x` 卡面的实际尺寸，按原尺寸输出；
+- 显示当前卡面状态：原始 / 已更换 / 未备份，并显示最后更换时间；
+- 历史快照只保留最近 3 份，支持备份总占用显示、清理和磁盘空间预检；
+- 还原原图/快照前自动保存当前卡面，支持撤销还原；
+- 批量应用失败自动回滚本次已成功的卡，逐卡显示结果，可取消剩余任务；
+- 相册 + 文件 App 选图，按每张卡实际比例裁剪，可预览最终输出效果；
 - 启动签名自检：Bundle ID 与 App ID 不匹配时红色提示；已匹配的 Ad Hoc 签名显示橙色提醒，仍可直接扫描。
 
 **环境与签名**
@@ -38,7 +43,7 @@ Author: **banbo** · Version **1.2 (Build 9)** · Tested on **iPhone 18 Pro, iOS
 - **默认 Bundle ID 为 `com.cardface.studio`，不需要为了签名去改工程。** 只有签名 profile 的 App ID 与 IPA 的 bundle ID 不一致时，才需要在签名前临时改一份 IPA：
 
   ```bash
-  ./scripts/set-bundle-id.sh CardFace-1.2-build9-unsigned.ipa <profile 的 bundle ID>
+  ./scripts/set-bundle-id.sh CardFace-1.2-build10-unsigned.ipa <profile 的 bundle ID>
   ```
 
   然后再签名安装；否则会出现 `application-identifier` 不匹配。`project.yml` 里的默认值不要改。

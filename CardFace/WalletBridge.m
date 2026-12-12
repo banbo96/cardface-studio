@@ -1625,7 +1625,7 @@ static BOOL RestoreArtFromBackup(NSString *pkpass, NSString *backupDir,
     for (NSString *n in names) {
         NSString *src = [backupDir stringByAppendingPathComponent:n];
         NSData *data = [NSData dataWithContentsOfFile:src];
-        if (!data) {
+        if (!data.length) {
             [errors addObject:[NSString stringWithFormat:@"rollback missing backup %@", n]];
             ok = NO;
             continue;
@@ -1651,6 +1651,78 @@ static BOOL IsRegularArtFile(NSString *dir, NSString *name) {
     NSDictionary *attrs = [[NSFileManager defaultManager]
                            attributesOfItemAtPath:[dir stringByAppendingPathComponent:name] error:NULL];
     return [attrs[NSFileType] isEqualToString:NSFileTypeRegular];
+}
+
+static NSArray<NSString *> *WalletArtFileNames(NSString *dir) {
+    NSArray *files = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:NULL] ?: @[];
+    NSMutableArray<NSString *> *names = [NSMutableArray array];
+    for (NSString *n in files) {
+        if (IsRegularArtFile(dir, n)) [names addObject:n];
+    }
+    [names sortUsingSelector:@selector(localizedStandardCompare:)];
+    return names;
+}
+
+/// Keep only the newest `keep` timestamped snapshot directories.
+static void PruneSnapshots(NSString *backupDir, NSUInteger keep) {
+    NSString *snapRoot = [backupDir stringByAppendingPathComponent:@"snapshots"];
+    NSArray *entries = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:snapRoot error:NULL] ?: @[];
+    NSMutableArray<NSString *> *names = [NSMutableArray array];
+    for (NSString *n in entries) {
+        BOOL isDir = NO;
+        NSString *path = [snapRoot stringByAppendingPathComponent:n];
+        if ([[NSFileManager defaultManager] fileExistsAtPath:path isDirectory:&isDir] && isDir) {
+            [names addObject:n];
+        }
+    }
+    [names sortUsingSelector:@selector(compare:)];
+    if (names.count <= keep) return;
+    NSUInteger removeCount = names.count - keep;
+    for (NSUInteger i = 0; i < removeCount; i++) {
+        [[NSFileManager defaultManager] removeItemAtPath:
+         [snapRoot stringByAppendingPathComponent:names[i]] error:NULL];
+    }
+}
+
+/// Snapshot the current art into backupDir/snapshots/<timestamp>.
+/// Returns the snapshot directory, or nil if any file could not be copied.
+static NSString *CreateArtSnapshot(NSString *pkpass, NSString *backupDir,
+                                   NSArray<NSString *> *names,
+                                   NSMutableArray *errors) {
+    if (!names.count) return nil;
+
+    NSDateFormatter *fmt = [[NSDateFormatter alloc] init];
+    fmt.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    fmt.dateFormat = @"yyyyMMdd-HHmmss";
+    NSString *stamp = [fmt stringFromDate:[NSDate date]];
+    NSString *snapRoot = [backupDir stringByAppendingPathComponent:@"snapshots"];
+    [[NSFileManager defaultManager] createDirectoryAtPath:snapRoot
+                              withIntermediateDirectories:YES attributes:nil error:NULL];
+
+    NSString *candidate = [snapRoot stringByAppendingPathComponent:stamp];
+    int suffix = 1;
+    while ([[NSFileManager defaultManager] fileExistsAtPath:candidate]) {
+        candidate = [snapRoot stringByAppendingPathComponent:
+                     [NSString stringWithFormat:@"%@-%d", stamp, suffix++]];
+    }
+    [[NSFileManager defaultManager] createDirectoryAtPath:candidate
+                              withIntermediateDirectories:YES attributes:nil error:NULL];
+
+    NSMutableArray *snapErrors = [NSMutableArray array];
+    for (NSString *n in names) {
+        NSDictionary *rd = ReadWholeFile([pkpass stringByAppendingPathComponent:n], 32 * 1024 * 1024);
+        NSString *dst = [candidate stringByAppendingPathComponent:n];
+        if (![rd[@"ok"] boolValue] || ![rd[@"data"] length] ||
+            ![rd[@"data"] writeToFile:dst atomically:YES]) {
+            [snapErrors addObject:n];
+        }
+    }
+    if (snapErrors.count) {
+        [[NSFileManager defaultManager] removeItemAtPath:candidate error:NULL];
+        [errors addObjectsFromArray:snapErrors];
+        return nil;
+    }
+    return candidate;
 }
 
 NSDictionary *hd_wallet_write_probe(void) {
@@ -1752,32 +1824,9 @@ NSDictionary *hd_wallet_flash_card(NSString *cardID, NSData *png2x, NSData *png3
     //     The flat backup directory always keeps the first/original art.
     NSString *snapshotDir = nil;
     if (hadOriginal) {
-        NSDateFormatter *fmt = [[NSDateFormatter alloc] init];
-        fmt.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
-        fmt.dateFormat = @"yyyyMMdd-HHmmss";
-        NSString *stamp = [fmt stringFromDate:[NSDate date]];
-        NSString *snapRoot = [backupDir stringByAppendingPathComponent:@"snapshots"];
-        [[NSFileManager defaultManager] createDirectoryAtPath:snapRoot
-                                  withIntermediateDirectories:YES attributes:nil error:NULL];
-        NSString *candidate = [snapRoot stringByAppendingPathComponent:stamp];
-        int suffix = 1;
-        while ([[NSFileManager defaultManager] fileExistsAtPath:candidate]) {
-            candidate = [snapRoot stringByAppendingPathComponent:
-                         [NSString stringWithFormat:@"%@-%d", stamp, suffix++]];
-        }
-        [[NSFileManager defaultManager] createDirectoryAtPath:candidate
-                                  withIntermediateDirectories:YES attributes:nil error:NULL];
-
         NSMutableArray *snapErrors = [NSMutableArray array];
-        for (NSString *n in existing) {
-            NSDictionary *rd = ReadWholeFile([pkpass stringByAppendingPathComponent:n], 32 * 1024 * 1024);
-            NSString *dst = [candidate stringByAppendingPathComponent:n];
-            if (![rd[@"ok"] boolValue] || ![rd[@"data"] writeToFile:dst atomically:YES]) {
-                [snapErrors addObject:n];
-            }
-        }
-        if (snapErrors.count) {
-            [[NSFileManager defaultManager] removeItemAtPath:candidate error:NULL];
+        snapshotDir = CreateArtSnapshot(pkpass, backupDir, existing.allKeys, snapErrors);
+        if (!snapshotDir) {
             [errors addObjectsFromArray:snapErrors];
             out[@"ok"] = @NO;
             out[@"stage"] = @"snapshot";
@@ -1786,7 +1835,7 @@ NSDictionary *hd_wallet_flash_card(NSString *cardID, NSData *png2x, NSData *png3
             out[@"log"] = log;
             return out;
         }
-        snapshotDir = candidate;
+        PruneSnapshots(backupDir, 3);
     }
 
     // 2. Atomically replace each existing art variant with the test payload.
@@ -1887,6 +1936,7 @@ NSDictionary *hd_wallet_flash_card(NSString *cardID, NSData *png2x, NSData *png3
     out[@"pkpassPath"] = pkpass;
     out[@"backupDir"] = backupDir;
     out[@"snapshotDir"] = snapshotDir ?: @"";
+    out[@"snapshot"] = snapshotDir ? snapshotDir.lastPathComponent : @"";
     out[@"backedUp"] = backedUp;
     out[@"written"] = written;
     out[@"errors"] = errors;
@@ -1911,11 +1961,21 @@ NSDictionary *hd_wallet_restore_card(NSString *cardID) {
     if (!files.count)
         return @{ @"ok": @NO, @"stage": @"no-backup", @"backupDir": backupDir, @"log": log };
 
+    // Preserve the current art before overwriting it with the original backup.
+    NSArray<NSString *> *currentNames = WalletArtFileNames(pkpass);
+    NSMutableArray *snapshotErrors = [NSMutableArray array];
+    NSString *preRestoreSnapshot = CreateArtSnapshot(pkpass, backupDir, currentNames, snapshotErrors);
+    if (currentNames.count && !preRestoreSnapshot) {
+        [errors addObjectsFromArray:snapshotErrors];
+        return @{ @"ok": @NO, @"stage": @"snapshot", @"errors": errors,
+                  @"backupDir": backupDir, @"log": log };
+    }
+
     NSMutableDictionary *restored = [NSMutableDictionary dictionary];
     for (NSString *n in files) {
         if (!IsRegularArtFile(backupDir, n)) continue;
         NSData *data = [NSData dataWithContentsOfFile:[backupDir stringByAppendingPathComponent:n]];
-        if (!data) {
+        if (!data.length) {
             [errors addObject:[NSString stringWithFormat:@"read backup %@", n]];
             continue;
         }
@@ -1954,6 +2014,16 @@ NSDictionary *hd_wallet_restore_card(NSString *cardID) {
         }
     }
 
+    BOOL rolledBack = NO;
+    if (errors.count && preRestoreSnapshot) {
+        NSMutableArray *rollbackErrors = [NSMutableArray array];
+        rolledBack = RestoreArtFromBackup(pkpass, preRestoreSnapshot, currentNames, rollbackErrors);
+        [errors addObjectsFromArray:rollbackErrors];
+    }
+    if (errors.count == 0) {
+        PruneSnapshots(backupDir, 3);
+    }
+
     // Invalidate caches again so the restored art is rendered.
     NSArray<NSString *> *cachePaths = @[
         [[WalletCardsRoot() stringByAppendingPathComponent:cardID] stringByAppendingString:@".cache"],
@@ -1970,6 +2040,10 @@ NSDictionary *hd_wallet_restore_card(NSString *cardID) {
     }
 
     return @{ @"ok": @(errors.count == 0), @"stage": @"done", @"cardID": cardID,
+              @"snapshot": preRestoreSnapshot ? preRestoreSnapshot.lastPathComponent : @"",
+              @"snapshotDir": preRestoreSnapshot ?: @"",
+              @"previousSnapshot": preRestoreSnapshot ? preRestoreSnapshot.lastPathComponent : @"",
+              @"rolledBack": @(rolledBack),
               @"backupDir": backupDir, @"restored": restored, @"errors": errors, @"log": log };
 }
 
@@ -1993,12 +2067,22 @@ NSDictionary *hd_wallet_restore_snapshot(NSString *cardID, NSString *snapshot) {
     if (![hd_status(sourceDir)[@"isDir"] boolValue])
         return @{ @"ok": @NO, @"stage": @"no-snapshot", @"sourceDir": sourceDir, @"log": log };
 
+    // Preserve the current art before replacing it with the selected snapshot.
+    NSString *backupDir = [WalletBackupRoot() stringByAppendingPathComponent:SafeToken(cardID)];
+    NSArray<NSString *> *currentNames = WalletArtFileNames(pkpass);
+    NSMutableArray *snapshotErrors = [NSMutableArray array];
+    NSString *preRestoreSnapshot = CreateArtSnapshot(pkpass, backupDir, currentNames, snapshotErrors);
+    if (currentNames.count && !preRestoreSnapshot) {
+        [errors addObjectsFromArray:snapshotErrors];
+        return @{ @"ok": @NO, @"stage": @"snapshot", @"errors": errors, @"log": log };
+    }
+
     NSArray *files = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:sourceDir error:NULL] ?: @[];
     NSMutableDictionary *restored = [NSMutableDictionary dictionary];
     for (NSString *n in files) {
         if (!IsRegularArtFile(sourceDir, n)) continue;
         NSData *data = [NSData dataWithContentsOfFile:[sourceDir stringByAppendingPathComponent:n]];
-        if (!data) {
+        if (!data.length) {
             [errors addObject:[NSString stringWithFormat:@"read snapshot %@", n]];
             continue;
         }
@@ -2037,6 +2121,16 @@ NSDictionary *hd_wallet_restore_snapshot(NSString *cardID, NSString *snapshot) {
         }
     }
 
+    BOOL rolledBack = NO;
+    if (errors.count && preRestoreSnapshot) {
+        NSMutableArray *rollbackErrors = [NSMutableArray array];
+        rolledBack = RestoreArtFromBackup(pkpass, preRestoreSnapshot, currentNames, rollbackErrors);
+        [errors addObjectsFromArray:rollbackErrors];
+    }
+    if (errors.count == 0) {
+        PruneSnapshots(backupDir, 3);
+    }
+
     NSArray<NSString *> *cachePaths = @[
         [[WalletCardsRoot() stringByAppendingPathComponent:cardID] stringByAppendingString:@".cache"],
         [[WalletCardsRoot() stringByAppendingPathComponent:cardID] stringByAppendingString:@".pkcache"],
@@ -2053,6 +2147,9 @@ NSDictionary *hd_wallet_restore_snapshot(NSString *cardID, NSString *snapshot) {
 
     return @{ @"ok": @(errors.count == 0), @"stage": @"done", @"cardID": cardID,
               @"snapshot": snapshot, @"sourceDir": sourceDir,
+              @"previousSnapshot": preRestoreSnapshot ? preRestoreSnapshot.lastPathComponent : @"",
+              @"previousSnapshotDir": preRestoreSnapshot ?: @"",
+              @"rolledBack": @(rolledBack),
               @"restored": restored, @"errors": errors, @"log": log };
 }
 
@@ -2063,12 +2160,13 @@ static NSDictionary *BackupInfoForCard(NSString *cardID) {
     NSArray *files = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:NULL] ?: @[];
     NSMutableArray *out = [NSMutableArray array];
     for (NSString *n in files) {
+        if (!IsRegularArtFile(dir, n)) continue;
         NSDictionary *attrs = [[NSFileManager defaultManager]
                                attributesOfItemAtPath:[dir stringByAppendingPathComponent:n] error:NULL];
         NSNumber *size = attrs[NSFileSize] ?: @0;
         [out addObject:@{ @"name": n, @"size": size }];
     }
-    return @{ @"hasBackup": @(files.count > 0), @"files": out, @"path": dir };
+    return @{ @"hasBackup": @(out.count > 0), @"files": out, @"path": dir };
 }
 
 NSDictionary *hd_wallet_backup_info(NSString *cardID) {
@@ -2133,6 +2231,32 @@ NSDictionary *hd_wallet_list_cards(void) {
         NSString *cachePath = [[WalletCardsRoot() stringByAppendingPathComponent:cardID]
                                stringByAppendingString:@".cache"];
         NSDictionary *backup = BackupInfoForCard(cardID);
+        NSMutableDictionary<NSString *, NSNumber *> *backupSizes = [NSMutableDictionary dictionary];
+        for (NSDictionary *f in backup[@"files"] ?: @[]) {
+            NSString *n = f[@"name"];
+            if (n) backupSizes[n] = f[@"size"] ?: @0;
+        }
+        NSMutableDictionary<NSString *, NSNumber *> *currentSizes = [NSMutableDictionary dictionary];
+        double lastModified = 0;
+        for (NSDictionary *f in dl[@"entries"] ?: @[]) {
+            NSString *n = f[@"name"];
+            if (!n || [f[@"isDir"] boolValue]) continue;
+            if ([art containsObject:n]) {
+                currentSizes[n] = f[@"size"] ?: @0;
+                lastModified = MAX(lastModified, [f[@"mtime"] doubleValue]);
+            }
+        }
+        BOOL unchanged = backupSizes.count > 0 && currentSizes.count == backupSizes.count;
+        if (unchanged) {
+            for (NSString *n in currentSizes) {
+                if (![backupSizes[n] isEqual:currentSizes[n]]) {
+                    unchanged = NO;
+                    break;
+                }
+            }
+        }
+        NSString *artState = backupSizes.count == 0 ? @"unknown"
+                             : (unchanged ? @"original" : @"modified");
 
         [cards addObject:@{
             @"id": cardID,
@@ -2143,6 +2267,8 @@ NSDictionary *hd_wallet_list_cards(void) {
             @"hasCache": @([hd_status(cachePath)[@"isDir"] boolValue]),
             @"hasBackup": backup[@"hasBackup"] ?: @NO,
             @"backupCount": @([(NSArray *)backup[@"files"] count]),
+            @"artState": artState,
+            @"lastModified": @(lastModified),
         }];
     }
 

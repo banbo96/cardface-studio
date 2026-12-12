@@ -31,6 +31,9 @@ struct BackupManagerView: View {
     @State private var confirmRestoreAll = false
     @State private var pendingDelete: BackupEntry?
     @State private var pendingVersionDelete: (entry: BackupEntry, version: BackupVersion)?
+    @State private var totalBackupBytes: Int64 = 0
+    @State private var confirmPruneKeep3 = false
+    @State private var confirmPruneAll = false
 
     var body: some View {
         List {
@@ -43,6 +46,22 @@ struct BackupManagerView: View {
                     )
                 }
             } else {
+                Section("存储") {
+                    LabeledContent(
+                        "备份总占用",
+                        value: ByteCountFormatter.string(fromByteCount: totalBackupBytes,
+                                                         countStyle: .file)
+                    )
+                    Button("清理旧快照（保留最近 3 份）") {
+                        confirmPruneKeep3 = true
+                    }
+                    .disabled(isWorking || backups.allSatisfy { $0.versions.count <= 3 })
+                    Button("清理全部历史快照", role: .destructive) {
+                        confirmPruneAll = true
+                    }
+                    .disabled(isWorking || backups.allSatisfy { $0.versions.isEmpty })
+                }
+
                 Section {
                     ForEach(backups) { entry in
                         row(entry)
@@ -68,8 +87,8 @@ struct BackupManagerView: View {
                 }
             }
         }
-        .onAppear { backups = service.loadBackups() }
-        .refreshable { backups = service.loadBackups() }
+        .onAppear { reload() }
+        .refreshable { reload() }
         .fileExporter(
             isPresented: $showExporter,
             document: exportDocument,
@@ -123,6 +142,24 @@ struct BackupManagerView: View {
         } message: {
             Text("删除后无法再还原到这个历史版本。")
         }
+        .confirmationDialog(
+            "清理旧快照？",
+            isPresented: $confirmPruneKeep3
+        ) {
+            Button("清理旧快照", role: .destructive) { prune(keep: 3) }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("每张卡只保留最近 3 份快照，原始备份永远不会删除。")
+        }
+        .confirmationDialog(
+            "清理全部历史快照？",
+            isPresented: $confirmPruneAll
+        ) {
+            Button("清理全部快照", role: .destructive) { prune(keep: 0) }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("会删除所有历史快照，只保留每张卡的原始备份。此操作无法撤销。")
+        }
         .alert(item: $alert) { item in
             Alert(title: Text(item.title), message: Text(item.message), dismissButton: .default(Text("好")))
         }
@@ -139,9 +176,14 @@ struct BackupManagerView: View {
     private func row(_ entry: BackupEntry) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(entry.name).font(.headline)
-            Text("\(entry.fileCount) 个文件 · \(ByteCountFormatter.string(fromByteCount: Int64(entry.totalSize), countStyle: .file))")
+            Text("\(entry.fileCount) 个原始文件 · \(ByteCountFormatter.string(fromByteCount: Int64(entry.totalSize), countStyle: .file))")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if !entry.versions.isEmpty {
+                Text("\(entry.versions.count) 份历史快照 · 总占用 \(ByteCountFormatter.string(fromByteCount: Int64(entry.totalSizeWithVersions), countStyle: .file))")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
             if let modified = entry.modified {
                 Text(modified.formatted(date: .abbreviated, time: .shortened))
                     .font(.caption2)
@@ -199,13 +241,13 @@ struct BackupManagerView: View {
         }
         isWorking = true
         Task {
-            let (ok, message) = await service.restore(cardID: cardID)
+            let outcome = await service.restore(cardID: cardID)
             isWorking = false
             alert = AlertItem(
-                title: ok ? "已还原" : "还原失败",
-                message: ok ? message + "。请强制退出 Wallet 后重新打开。" : message
+                title: outcome.ok ? "已还原" : "还原失败",
+                message: outcome.ok ? outcome.message + "。请强制退出 Wallet 后重新打开。" : outcome.message
             )
-            backups = service.loadBackups()
+            reload()
         }
     }
 
@@ -218,11 +260,11 @@ struct BackupManagerView: View {
             var failures: [String] = []
             for entry in entries {
                 guard let cardID = entry.cardID else { continue }
-                let (ok, message) = await service.restore(cardID: cardID)
-                if ok {
+                let outcome = await service.restore(cardID: cardID)
+                if outcome.ok {
                     success += 1
                 } else {
-                    failures.append("\(entry.name)：\(message)")
+                    failures.append("\(entry.name)：\(outcome.message)")
                 }
             }
             isWorking = false
@@ -237,7 +279,7 @@ struct BackupManagerView: View {
                     message: "成功 \(success) 张，失败 \(failures.count) 张：\n" + failures.joined(separator: "\n")
                 )
             }
-            backups = service.loadBackups()
+            reload()
         }
     }
 
@@ -248,13 +290,13 @@ struct BackupManagerView: View {
         }
         isWorking = true
         Task {
-            let (ok, message) = await service.restoreSnapshot(cardID: cardID, snapshot: version.id)
+            let outcome = await service.restoreSnapshot(cardID: cardID, snapshot: version.id)
             isWorking = false
             alert = AlertItem(
-                title: ok ? "已还原快照" : "还原失败",
-                message: ok ? message + "。请强制退出 Wallet 后重新打开。" : message
+                title: outcome.ok ? "已还原快照" : "还原失败",
+                message: outcome.ok ? outcome.message + "。请强制退出 Wallet 后重新打开。" : outcome.message
             )
-            backups = service.loadBackups()
+            reload()
         }
     }
 
@@ -262,7 +304,7 @@ struct BackupManagerView: View {
         guard let entry = pendingDelete else { return }
         pendingDelete = nil
         if service.deleteBackup(entry) {
-            backups = service.loadBackups()
+            reload()
         } else {
             alert = AlertItem(title: "删除失败", message: "无法删除这个备份目录。")
         }
@@ -272,10 +314,27 @@ struct BackupManagerView: View {
         guard let pending = pendingVersionDelete else { return }
         pendingVersionDelete = nil
         if service.deleteSnapshot(pending.entry, version: pending.version) {
-            backups = service.loadBackups()
+            reload()
         } else {
             alert = AlertItem(title: "删除失败", message: "无法删除这个快照目录。")
         }
+    }
+
+    private func reload() {
+        backups = service.loadBackups()
+        totalBackupBytes = backups.reduce(0) { $0 + Int64($1.totalSizeWithVersions) }
+    }
+
+    private func prune(keep: Int) {
+        isWorking = true
+        let result = service.pruneSnapshots(keep: keep)
+        isWorking = false
+        reload()
+        let freed = ByteCountFormatter.string(fromByteCount: result.freed, countStyle: .file)
+        alert = AlertItem(
+            title: "已清理",
+            message: "删除 \(result.removed) 份快照，释放 \(freed)。原始备份未改动。"
+        )
     }
 
     private func exportAll() {
@@ -299,7 +358,7 @@ struct BackupManagerView: View {
             }
             let (ok, message) = service.importBackupsData(data)
             alert = AlertItem(title: ok ? "导入完成" : "导入失败", message: message)
-            backups = service.loadBackups()
+            reload()
         case .failure(let error):
             alert = AlertItem(title: "导入失败", message: error.localizedDescription)
         }

@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UniformTypeIdentifiers
 
 struct BatchApplyView: View {
     @ObservedObject var service: WalletService
@@ -14,6 +15,11 @@ struct BatchApplyView: View {
     @State private var confirmApply = false
     @State private var progressDone = 0
     @State private var progressTotal = 0
+    @State private var batchTask: Task<Void, Never>?
+    @State private var results: [BatchApplyResult] = []
+    @State private var didRollBack = false
+    @State private var cropAspect: CGFloat = 1536.0 / 969.0
+    @State private var showFileImporter = false
 
     private var selectableCards: [WalletCard] {
         service.cards.filter { !$0.isDynamicCard }
@@ -69,11 +75,23 @@ struct BatchApplyView: View {
 
             Section("图片") {
                 PhotosPicker(selection: $photoItem, matching: .images) {
-                    Label("选择一张图片", systemImage: "photo.on.rectangle")
+                    Label("从相册选择图片", systemImage: "photo.on.rectangle")
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
                         .background(Color.accentColor.opacity(0.12))
                         .foregroundStyle(Color.accentColor)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+                .disabled(isWorking)
+
+                Button {
+                    showFileImporter = true
+                } label: {
+                    Label("从文件 App 选择", systemImage: "folder")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(Color.secondary.opacity(0.10))
+                        .foregroundStyle(.primary)
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
                 .disabled(isWorking)
@@ -107,13 +125,35 @@ struct BatchApplyView: View {
                             value: progressTotal == 0 ? 0 : Double(progressDone),
                             total: Double(max(progressTotal, 1))
                         )
-                        Text("正在处理 \(min(progressDone + 1, progressTotal)) / \(progressTotal)…")
+                        Text("正在处理 \(progressDone) / \(progressTotal)…")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                        Button("取消剩余", role: .destructive) {
+                            batchTask?.cancel()
+                        }
+                        .font(.caption)
                     }
                 }
 
-                Text("每张卡会先备份当前卡面；完成后需要强制退出 Wallet 再重新打开。")
+                if !results.isEmpty {
+                    ForEach(results) { result in
+                        HStack(spacing: 8) {
+                            Image(systemName: result.ok && !result.rolledBack
+                                  ? "checkmark.circle.fill"
+                                  : (result.rolledBack ? "arrow.uturn.backward.circle.fill"
+                                                       : "xmark.circle.fill"))
+                                .foregroundStyle(result.ok && !result.rolledBack
+                                                 ? .green : (result.rolledBack ? .orange : .red))
+                            Text(result.name).font(.subheadline)
+                            Spacer()
+                            Text(result.rolledBack ? "已回滚" : (result.ok ? "成功" : "失败"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                Text("每张卡会先备份当前卡面；任一张失败会自动回滚本次已成功的卡。完成后需要强制退出 Wallet 再重新打开。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -123,10 +163,17 @@ struct BatchApplyView: View {
         .onChange(of: photoItem) { _, item in loadPhoto(item) }
         .sheet(isPresented: $showCrop) {
             if let cropSource {
-                CardPhotoCropView(image: cropSource) { cropped in
+                CardPhotoCropView(image: cropSource, aspect: cropAspect) { cropped in
                     selectedImage = cropped
                 }
             }
+        }
+        .fileImporter(
+            isPresented: $showFileImporter,
+            allowedContentTypes: [.image],
+            allowsMultipleSelection: false
+        ) { result in
+            handleFileImport(result)
         }
         .confirmationDialog(
             "应用到 \(selected.count) 张卡？",
@@ -135,11 +182,12 @@ struct BatchApplyView: View {
             Button("备份并应用") { runBatch() }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("将向选中的每张卡写入同一张卡面图。每张卡会先备份当前卡面；批量写入失败的单卡会自动回滚。")
+            Text("将向选中的每张卡写入同一张卡面图。每张卡会先备份当前卡面；任一张失败会自动回滚本次已成功的卡。")
         }
         .alert(item: $alert) { item in
             Alert(title: Text(item.title), message: Text(item.message), dismissButton: .default(Text("好")))
         }
+        .onDisappear { batchTask?.cancel() }
     }
 
     @ViewBuilder
@@ -179,39 +227,91 @@ struct BatchApplyView: View {
         isWorking = true
         Task {
             defer { isWorking = false }
-            guard let data = try? await item.loadTransferable(type: Data.self),
-                  let image = ImageEngine.safeImageFromData(data, maxDimension: 2560) else {
+            guard let data = try? await item.loadTransferable(type: Data.self) else {
                 alert = AlertItem(title: "无法读取图片", message: "请换一张图片，或先把图片下载到相册。")
                 return
             }
-            cropSource = image
-            showCrop = true
+            await presentCrop(with: data)
         }
+    }
+
+    private func handleFileImport(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url) else {
+                alert = AlertItem(title: "无法读取文件", message: "请确认文件是图片，并重新选择。")
+                return
+            }
+            isWorking = true
+            Task {
+                defer { isWorking = false }
+                await presentCrop(with: data)
+            }
+        case .failure(let error):
+            alert = AlertItem(title: "无法读取文件", message: error.localizedDescription)
+        }
+    }
+
+    private func presentCrop(with data: Data) async {
+        guard let image = ImageEngine.safeImageFromData(data, maxDimension: 2560) else {
+            alert = AlertItem(title: "无法读取图片", message: "请换一张图片，或先把图片下载到相册。")
+            return
+        }
+        if let first = service.cards.first(where: { selected.contains($0.id) }) {
+            let sizes = await service.artSizes(cardID: first.id)
+            cropAspect = sizes.threeX.width / max(sizes.threeX.height, 1)
+        }
+        cropSource = image
+        showCrop = true
     }
 
     private func runBatch() {
         guard !selected.isEmpty, let image = selectedImage else { return }
-        let ids = service.cards.filter { selected.contains($0.id) }.map { $0.id }
-        guard !ids.isEmpty else { return }
+        let cards = service.cards.filter { selected.contains($0.id) }
+        guard !cards.isEmpty else { return }
         progressDone = 0
-        progressTotal = ids.count
+        progressTotal = cards.count
+        results = []
+        didRollBack = false
         isWorking = true
-        Task {
-            let (success, failures) = await service.applyBatch(cardIDs: ids, image: image) { done, total in
+        batchTask = Task {
+            let outcome = await service.applyBatch(cards: cards, image: image) { done, total in
                 progressDone = done
                 progressTotal = total
             }
+            results = outcome.results
+            didRollBack = outcome.rolledBack
             isWorking = false
-            if failures.isEmpty {
+            batchTask = nil
+
+            if outcome.cancelled {
+                alert = AlertItem(
+                    title: "已取消",
+                    message: outcome.rolledBack
+                        ? "已停止剩余任务，并回滚本次已成功的卡。"
+                        : "未写入任何卡。"
+                )
+            } else if outcome.results.allSatisfy({ $0.ok }) && !outcome.rolledBack {
                 alert = AlertItem(
                     title: "已应用",
-                    message: "\(success) 张卡已写入新卡面。请强制退出 Wallet 后重新打开。"
+                    message: "\(outcome.results.count) 张卡已写入新卡面。请强制退出 Wallet 后重新打开。"
                 )
             } else {
-                alert = AlertItem(
-                    title: "部分完成",
-                    message: "成功 \(success) 张，失败 \(failures.count) 张：\n" + failures.prefix(6).joined(separator: "\n")
-                )
+                let failures = outcome.results.filter { !$0.ok }
+                var message = "成功 \(outcome.results.filter { $0.ok }.count) 张，失败 \(failures.count) 张。"
+                if outcome.rolledBack {
+                    message += "\n已自动回滚本次已成功的卡，所有卡恢复到操作前状态。"
+                } else if outcome.results.contains(where: { $0.ok }) {
+                    message += "\n注意：部分卡的回滚未成功，可能仍保留新卡面，请到卡片详情手动还原。"
+                }
+                if let first = failures.first {
+                    message += "\n\n\(first.name)：\(first.message)"
+                }
+                alert = AlertItem(title: outcome.rolledBack ? "已回滚" : "批量应用失败",
+                                  message: message)
             }
         }
     }
