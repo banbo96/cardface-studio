@@ -229,14 +229,12 @@ struct CardRow: View {
                 HStack(spacing: 6) {
                     Badge(text: card.isTransit ? "交通卡" : "银行卡",
                           color: card.isTransit ? .green : .blue)
-                    if card.artState == "modified" {
-                        Badge(text: "已更换", color: .orange)
-                    } else if card.artState == "original" {
-                        Badge(text: "原始", color: .green)
-                    } else {
-                        Badge(text: "未备份", color: .gray)
-                    }
                     if card.isDynamicCard { Badge(text: "动态卡面", color: .orange) }
+                    if card.hasBackup {
+                        Badge(text: "有备份", color: .orange)
+                    } else {
+                        Badge(text: "无备份", color: .gray)
+                    }
                     if card.has3x { Badge(text: "3x", color: .gray) }
                     if card.hasPDF { Badge(text: "PDF", color: .gray) }
                 }
