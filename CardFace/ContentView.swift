@@ -336,8 +336,6 @@ struct CardDetailView: View {
     @State private var showCrop = false
     @State private var isBusy = false
     @State private var alert: AlertItem?
-    @State private var confirmApply = false
-    @State private var confirmRestore = false
     @State private var backupKnown: Bool?
     @State private var cropAspect: CGFloat = 1536.0 / 969.0
     @State private var artSizeText = "读取中…"
@@ -423,20 +421,25 @@ struct CardDetailView: View {
                 }
             }
         }
-        .confirmationDialog("应用新卡面？", isPresented: $confirmApply) {
-            Button("备份原图并应用") { apply() }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("目标尺寸：\(artSizeText)（@3x）\n写入变体：\(variantText)\n原始备份：\(hasBackup ? "已有" : "首次应用时创建")\n\n首次应用会把原卡面备份到 App 沙盒；重复应用不会覆盖原始备份。应用后需要强制退出 Wallet 再打开。")
-        }
-        .confirmationDialog("还原原卡面？", isPresented: $confirmRestore) {
-            Button("还原", role: .destructive) { restore() }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("将从 App 沙盒的原始备份恢复这张卡的卡面。")
-        }
         .alert(item: $alert) { item in
-            Alert(title: Text(item.title), message: Text(item.message), dismissButton: .default(Text("好")))
+            if let action = item.action, let actionTitle = item.actionTitle {
+                if item.destructive {
+                    return Alert(
+                        title: Text(item.title),
+                        message: Text(item.message),
+                        primaryButton: .destructive(Text(actionTitle), action: action),
+                        secondaryButton: .cancel(Text("取消"))
+                    )
+                }
+                return Alert(
+                    title: Text(item.title),
+                    message: Text(item.message),
+                    primaryButton: .default(Text(actionTitle), action: action),
+                    secondaryButton: .cancel(Text("取消"))
+                )
+            }
+            return Alert(title: Text(item.title), message: Text(item.message),
+                         dismissButton: .default(Text("好")))
         }
     }
 
@@ -536,7 +539,12 @@ struct CardDetailView: View {
             }
 
             Button {
-                confirmApply = true
+                alert = AlertItem(
+                    title: "应用新卡面？",
+                    message: "目标尺寸：\(artSizeText)（@3x）\n写入变体：\(variantText)\n原始备份：\(hasBackup ? "已有" : "首次应用时创建")\n\n首次应用会把原卡面备份到 App 沙盒；重复应用不会覆盖原始备份。应用后需要强制退出 Wallet 再打开。",
+                    actionTitle: "备份原图并应用",
+                    action: { apply() }
+                )
             } label: {
                 Label("应用卡面", systemImage: "checkmark.seal.fill")
                     .frame(maxWidth: .infinity)
@@ -546,7 +554,13 @@ struct CardDetailView: View {
             .disabled(selectedImage == nil || isBusy || card.isDynamicCard)
 
             Button {
-                confirmRestore = true
+                alert = AlertItem(
+                    title: "还原原卡面？",
+                    message: "将从 App 沙盒的原始备份恢复这张卡的卡面。",
+                    actionTitle: "还原",
+                    destructive: true,
+                    action: { restore() }
+                )
             } label: {
                 Label("还原原卡面", systemImage: "arrow.uturn.backward")
                     .frame(maxWidth: .infinity)

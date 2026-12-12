@@ -68,6 +68,18 @@ struct AlertItem: Identifiable {
     let id = UUID()
     let title: String
     let message: String
+    var actionTitle: String?
+    var destructive: Bool
+    var action: (() -> Void)?
+
+    init(title: String, message: String, actionTitle: String? = nil,
+         destructive: Bool = false, action: (() -> Void)? = nil) {
+        self.title = title
+        self.message = message
+        self.actionTitle = actionTitle
+        self.destructive = destructive
+        self.action = action
+    }
 }
 
 struct ApplyOutcome {

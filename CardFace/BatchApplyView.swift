@@ -18,7 +18,6 @@ struct BatchApplyView: View {
     @State private var showCrop = false
     @State private var isWorking = false
     @State private var alert: AlertItem?
-    @State private var confirmApply = false
     @State private var progressDone = 0
     @State private var progressTotal = 0
     @State private var batchTask: Task<Void, Never>?
@@ -88,7 +87,12 @@ struct BatchApplyView: View {
 
             Section {
                 Button {
-                    confirmApply = true
+                    alert = AlertItem(
+                        title: "应用到 \(selected.count) 张卡？",
+                        message: "每张卡会使用各自选择的图片，并先备份当前卡面；任一张失败会自动回滚本次已成功的卡。",
+                        actionTitle: "备份并应用",
+                        action: { runBatch() }
+                    )
                 } label: {
                     Label("应用到 \(selected.count) 张卡", systemImage: "square.stack.3d.up.fill")
                         .frame(maxWidth: .infinity)
@@ -170,17 +174,25 @@ struct BatchApplyView: View {
         ) { result in
             handleFileImport(result)
         }
-        .confirmationDialog(
-            "应用到 \(selected.count) 张卡？",
-            isPresented: $confirmApply
-        ) {
-            Button("备份并应用") { runBatch() }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("每张卡会使用各自选择的图片，并先备份当前卡面；任一张失败会自动回滚本次已成功的卡。")
-        }
         .alert(item: $alert) { item in
-            Alert(title: Text(item.title), message: Text(item.message), dismissButton: .default(Text("好")))
+            if let action = item.action, let actionTitle = item.actionTitle {
+                if item.destructive {
+                    return Alert(
+                        title: Text(item.title),
+                        message: Text(item.message),
+                        primaryButton: .destructive(Text(actionTitle), action: action),
+                        secondaryButton: .cancel(Text("取消"))
+                    )
+                }
+                return Alert(
+                    title: Text(item.title),
+                    message: Text(item.message),
+                    primaryButton: .default(Text(actionTitle), action: action),
+                    secondaryButton: .cancel(Text("取消"))
+                )
+            }
+            return Alert(title: Text(item.title), message: Text(item.message),
+                         dismissButton: .default(Text("好")))
         }
         .onDisappear { batchTask?.cancel() }
     }
