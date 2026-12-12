@@ -132,11 +132,6 @@ struct ContentView: View {
                         }
                         Button("重试扫描") { service.scan() }
                             .disabled(service.isScanning)
-                        NavigationLink {
-                            RepairGuideView(service: service)
-                        } label: {
-                            Label("打开错误修复向导", systemImage: "wrench.and.screwdriver")
-                        }
                     }
                 }
 
