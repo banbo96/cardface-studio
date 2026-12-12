@@ -8,6 +8,31 @@ private struct PendingMappedRestore: Identifiable {
     let card: WalletCard
 }
 
+private struct BackupThumbnailView: View {
+    let entry: BackupEntry
+    @ObservedObject var service: WalletService
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 7)
+                .fill(Color.secondary.opacity(0.12))
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Image(systemName: "photo")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 7))
+        .task(id: entry.id) {
+            image = await service.backupThumbnail(for: entry)
+        }
+    }
+}
+
 struct BackupDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.data] }
 
@@ -42,45 +67,25 @@ struct BackupManagerView: View {
     @State private var confirmPruneKeep3 = false
     @State private var confirmPruneAll = false
     @State private var pendingMappedRestore: PendingMappedRestore?
+    @State private var searchText = ""
+
+    private var visibleBackups: [BackupEntry] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return backups }
+        return backups.filter {
+            $0.name.localizedCaseInsensitiveContains(query)
+                || ($0.cardID?.localizedCaseInsensitiveContains(query) ?? false)
+        }
+    }
 
     var body: some View {
         List {
-            if backups.isEmpty {
-                Section {
-                    ContentUnavailableView(
-                        "还没有备份",
-                        systemImage: "externaldrive",
-                        description: Text("在卡片详情里应用一次卡面，会自动把原卡面备份到这里。")
-                    )
-                }
-            } else {
-                Section("存储") {
-                    LabeledContent(
-                        "备份总占用",
-                        value: ByteCountFormatter.string(fromByteCount: totalBackupBytes,
-                                                         countStyle: .file)
-                    )
-                    Button("清理旧快照（保留最近 3 份）") {
-                        confirmPruneKeep3 = true
-                    }
-                    .disabled(isWorking || backups.allSatisfy { $0.versions.count <= 3 })
-                    Button("清理全部历史快照", role: .destructive) {
-                        confirmPruneAll = true
-                    }
-                    .disabled(isWorking || backups.allSatisfy { $0.versions.isEmpty })
-                }
-
-                Section {
-                    ForEach(backups) { entry in
-                        row(entry)
-                    }
-                } footer: {
-                    Text("备份只包含卡面图片，不包含支付凭证、余额或卡号。导出文件请妥善保管。")
-                }
-            }
+            listSections
         }
         .navigationTitle("备份管理")
         .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: "搜索备份卡名")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -210,8 +215,64 @@ struct BackupManagerView: View {
     }
 
     @ViewBuilder
+    private var listSections: some View {
+        if backups.isEmpty {
+            Section {
+                ContentUnavailableView(
+                    "还没有备份",
+                    systemImage: "externaldrive",
+                    description: Text("在卡片详情里应用一次卡面，会自动把原卡面备份到这里。")
+                )
+            }
+        } else {
+            storageSection
+            backupSection
+            if visibleBackups.isEmpty {
+                Section {
+                    ContentUnavailableView(
+                        "没有匹配的备份",
+                        systemImage: "magnifyingglass",
+                        description: Text("换个搜索词试试。")
+                    )
+                }
+            }
+        }
+    }
+
+    private var storageSection: some View {
+        Section("存储") {
+            LabeledContent(
+                "备份总占用",
+                value: ByteCountFormatter.string(fromByteCount: totalBackupBytes,
+                                                 countStyle: .file)
+            )
+            Button("清理旧快照（保留最近 3 份）") {
+                confirmPruneKeep3 = true
+            }
+            .disabled(isWorking || backups.allSatisfy { $0.versions.count <= 3 })
+            Button("清理全部历史快照", role: .destructive) {
+                confirmPruneAll = true
+            }
+            .disabled(isWorking || backups.allSatisfy { $0.versions.isEmpty })
+        }
+    }
+
+    private var backupSection: some View {
+        Section {
+            ForEach(visibleBackups) { entry in
+                row(entry)
+            }
+        } footer: {
+            Text("备份只包含卡面图片，不包含支付凭证、余额或卡号。导出文件请妥善保管。")
+        }
+    }
+
+    @ViewBuilder
     private func row(_ entry: BackupEntry) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        HStack(alignment: .top, spacing: 10) {
+            BackupThumbnailView(entry: entry, service: service)
+                .frame(width: 86, height: 54)
+            VStack(alignment: .leading, spacing: 6) {
             Text(entry.name).font(.headline)
             Text("\(entry.fileCount) 个原始文件 · \(ByteCountFormatter.string(fromByteCount: Int64(entry.totalSize), countStyle: .file))")
                 .font(.caption)
@@ -297,6 +358,7 @@ struct BackupManagerView: View {
                 }
                 .font(.subheadline)
             }
+        }
         }
         .padding(.vertical, 4)
     }

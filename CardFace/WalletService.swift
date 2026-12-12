@@ -14,12 +14,14 @@ final class WalletService: ObservableObject {
 
     private let queue = DispatchQueue(label: "cardface.wallet.bridge")
     private let thumbnailCache = NSCache<NSString, UIImage>()
+    private let backupThumbnailCache = NSCache<NSString, UIImage>()
     private let thumbnailDirectory: URL
     private var scanContinuation: CheckedContinuation<Void, Never>?
     private static var loggerInstalled = false
 
     init() {
         thumbnailCache.countLimit = 64
+        backupThumbnailCache.countLimit = 64
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
         thumbnailDirectory = caches.appendingPathComponent("CardFaceThumbnails", isDirectory: true)
@@ -207,6 +209,39 @@ final class WalletService: ObservableObject {
         thumbnailCache.removeObject(forKey: cardID as NSString)
         try? FileManager.default.removeItem(at: thumbnailURL(cardID))
         thumbnailRevision += 1
+    }
+
+    func backupThumbnail(for entry: BackupEntry) async -> UIImage? {
+        let key = "\(entry.id)-\(entry.modified?.timeIntervalSince1970 ?? 0)" as NSString
+        if let cached = backupThumbnailCache.object(forKey: key) { return cached }
+        let dir = walletBackupDirectory.appendingPathComponent(entry.id, isDirectory: true)
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
+        )) ?? []
+        let preferred = [
+            "cardBackgroundCombined@2x.png",
+            "background@2x.png",
+            "cardBackgroundCombined@3x.png",
+            "background@3x.png"
+        ]
+        var source: URL?
+        for name in preferred {
+            if let match = files.first(where: { $0.lastPathComponent == name }) {
+                source = match
+                break
+            }
+        }
+        if source == nil {
+            source = files.first {
+                let name = $0.lastPathComponent
+                return name.hasSuffix(".png") && (name.hasPrefix("background") || name.hasPrefix("strip"))
+            }
+        }
+        guard let source, let data = try? Data(contentsOf: source),
+              let image = UIImage(data: data) else { return nil }
+        let thumb = ImageEngine.thumbnail(image, size: CGSize(width: 172, height: 108))
+        backupThumbnailCache.setObject(thumb, forKey: key)
+        return thumb
     }
 
     func artSizes(cardID: String) async -> (twoX: CGSize, threeX: CGSize) {

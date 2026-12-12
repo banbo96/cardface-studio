@@ -9,10 +9,29 @@ struct ContentView: View {
     @State private var showDisclaimer = false
     @State private var showSignatureAlert = false
     @State private var signatureAlertShown = false
+    @State private var searchText = ""
+    @State private var cardFilter: CardFilter = .all
 
     private var bankCards: [WalletCard] { service.cards.filter { $0.isModifiable && !$0.isTransit } }
     private var transitCards: [WalletCard] { service.cards.filter { $0.isModifiable && $0.isTransit } }
     private var modifiableCards: [WalletCard] { service.cards.filter(\.isModifiable) }
+
+    private var filteredBankCards: [WalletCard] {
+        guard cardFilter != .transit else { return [] }
+        return bankCards.filter { matchesSearch($0) }
+    }
+
+    private var filteredTransitCards: [WalletCard] {
+        guard cardFilter != .bank else { return [] }
+        return transitCards.filter { matchesSearch($0) }
+    }
+
+    private func matchesSearch(_ card: WalletCard) -> Bool {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return true }
+        return card.name.localizedCaseInsensitiveContains(query)
+            || card.organization.localizedCaseInsensitiveContains(query)
+    }
 
     var body: some View {
         NavigationStack {
@@ -44,9 +63,20 @@ struct ContentView: View {
                     }
                 }
 
-                if !bankCards.isEmpty {
+                if !modifiableCards.isEmpty {
+                    Section {
+                        Picker("显示", selection: $cardFilter) {
+                            ForEach(CardFilter.allCases) { filter in
+                                Text(filter.title).tag(filter)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                }
+
+                if !filteredBankCards.isEmpty {
                     Section("银行卡") {
-                        ForEach(bankCards) { card in
+                        ForEach(filteredBankCards) { card in
                             NavigationLink {
                                 CardDetailView(card: card, service: service)
                             } label: {
@@ -56,9 +86,9 @@ struct ContentView: View {
                     }
                 }
 
-                if !transitCards.isEmpty {
+                if !filteredTransitCards.isEmpty {
                     Section("交通卡") {
-                        ForEach(transitCards) { card in
+                        ForEach(filteredTransitCards) { card in
                             NavigationLink {
                                 CardDetailView(card: card, service: service)
                             } label: {
@@ -74,6 +104,15 @@ struct ContentView: View {
                             "还没有可更换的卡片",
                             systemImage: "creditcard",
                             description: Text("确认 Wallet 里已有银行卡或交通卡，然后点右上角刷新。")
+                        )
+                    }
+                } else if filteredBankCards.isEmpty && filteredTransitCards.isEmpty
+                            && !service.isScanning {
+                    Section {
+                        ContentUnavailableView(
+                            "没有匹配的卡片",
+                            systemImage: "magnifyingglass",
+                            description: Text("换个搜索词，或切换筛选条件。")
                         )
                     }
                 }
@@ -122,6 +161,9 @@ struct ContentView: View {
                 }
             }
             .refreshable { await service.scanAsync() }
+            .searchable(text: $searchText,
+                        placement: .navigationBarDrawer(displayMode: .always),
+                        prompt: "搜索卡名或机构")
             .navigationTitle("卡面工坊")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -265,6 +307,21 @@ struct Badge: View {
 struct PreviewImage: Identifiable {
     let id = UUID()
     let image: UIImage
+}
+
+enum CardFilter: String, CaseIterable, Identifiable {
+    case all
+    case bank
+    case transit
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .all: return "全部"
+        case .bank: return "银行卡"
+        case .transit: return "交通卡"
+        }
+    }
 }
 
 struct CardDetailView: View {

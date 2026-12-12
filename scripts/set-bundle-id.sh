@@ -3,7 +3,7 @@ set -euo pipefail
 
 usage() {
   echo "Usage: $0 <input.ipa> <new.bundle.id>"
-  echo "Example: $0 CardFace-1.2-build16-unsigned.ipa com.yourteam.cardface"
+  echo "Example: $0 CardFace-1.2-build17-unsigned.ipa com.yourteam.cardface"
 }
 
 if [[ $# -ne 2 ]]; then
