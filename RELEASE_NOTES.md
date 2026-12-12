@@ -1,10 +1,10 @@
-# CardFace Studio 1.2.6（Build 9）
+# CardFace Studio 1.2（Build 9）
 
 一个在本人设备上自定义 Apple Wallet 银行卡/交通卡卡面的 iOS App。通过公开的 hotd0g 沙盒逃逸修改 Wallet 本地卡面缓存；不联网、不上传数据。
 
 ## 本次修正（Build 9）
 
-- 版本号调整为 **1.2.6（Build 9）**。
+- 版本号调整为 **1.2（Build 9）**。
 - 公开工程默认 Bundle ID 为 `com.cardface.studio`（与分享包一致），无需再手动改默认值。
 - 修正签名自检：**Bundle ID 与 App ID 匹配的 Ad Hoc 签名不再被红色拦截**，改为橙色提醒并允许直接扫描。
 - 红色拦截只保留给真正的致命问题：Bundle ID 与 App ID 不匹配。
@@ -13,8 +13,8 @@
 
 ## 发布资产
 
-- `CardFace-1.2.6-build9-unsigned.ipa`：**未签名 IPA**
-- `CardFace-1.2.6-build9-unsigned.ipa.sha256`：SHA-256 校验
+- `CardFace-1.2-build9-unsigned.ipa`：**未签名 IPA**
+- `CardFace-1.2-build9-unsigned.ipa.sha256`：SHA-256 校验
 - `simulator-smoke.png`：CI 模拟器启动冒烟截图
 
 > **重要：未签名 IPA 不能直接安装运行。** GitHub Actions Runner 没有你的证书/profile。请使用你自己的 Apple ID 重签后再安装；不要把签名 IPA/描述文件公开。

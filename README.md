@@ -5,7 +5,7 @@ A personal iOS app for customizing Apple Wallet card artwork on **your own devic
 > **Research / exploit project — not an App Store app.**
 > This project uses the public hotd0g sandbox escape (an unpatched iOS 0-day at the time of writing) to modify Wallet's local card-art cache. It is not affiliated with Apple. Use only on devices and cards you own; back up your card art; use at your own risk. Do not use it for fraud, unauthorized access, or bypassing payment controls.
 
-Author: **banbo** · Version **1.2.6 (Build 9)** · Tested on **iPhone 18 Pro, iOS 27.2.1**.
+Author: **banbo** · Version **1.2 (Build 9)** · Tested on **iPhone 18 Pro, iOS 27.2.1**.
 
 ---
 
@@ -38,7 +38,7 @@ Author: **banbo** · Version **1.2.6 (Build 9)** · Tested on **iPhone 18 Pro, i
 - **默认 Bundle ID 为 `com.cardface.studio`，不需要为了签名去改工程。** 只有签名 profile 的 App ID 与 IPA 的 bundle ID 不一致时，才需要在签名前临时改一份 IPA：
 
   ```bash
-  ./scripts/set-bundle-id.sh CardFace-1.2.6-build9-unsigned.ipa <profile 的 bundle ID>
+  ./scripts/set-bundle-id.sh CardFace-1.2-build9-unsigned.ipa <profile 的 bundle ID>
   ```
 
   然后再签名安装；否则会出现 `application-identifier` 不匹配。`project.yml` 里的默认值不要改。
