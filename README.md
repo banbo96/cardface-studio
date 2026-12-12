@@ -9,6 +9,74 @@ Author: **banbo** · Version **1.4 (Build 6)** · Tested on **iPhone 18 Pro, iOS
 
 ---
 
+## 中文说明
+
+**卡面工坊**是一个在本人 iPhone 上自定义 Apple Wallet 银行卡/交通卡卡面的 App。它通过公开的 hotd0g 沙盒逃逸修改 Wallet 的本地卡面缓存；全程本地运行，不联网、不上传数据。
+
+**主要功能**
+
+- 自动发现 Wallet 中的银行卡/交通卡，并显示当前卡面；
+- 从相册选图，按卡面比例裁剪（1536×969）后应用；
+- 首次应用自动备份原图，之后每次应用保存带时间戳的历史快照；
+- 可还原原始卡面或任意快照，也可一键还原全部原始卡面；
+- 备份管理：查看备份大小/时间，导出/导入 `.cardfacebackup`，删除备份或快照；
+- 批量应用：多选卡片，用同一张图一次写入；
+- 尺寸自适应：读取每张卡现有 @2x/@3x 卡面的实际尺寸，按原尺寸输出；
+- 启动签名自检：签名身份不匹配或不是开发签名时，首页红色提示。
+
+**环境与签名**
+
+- iPhone 18 Pro、iOS 27.2.1 已实测；其他 iOS 版本请自行验证。
+- macOS + Xcode 26.3+ + XcodeGen。
+- 必须使用**自己的 Apple ID** 做 **Apple Development** 开发签名：
+  - profile 的 App ID 必须与 App 的 bundle ID 一致，或使用 wildcard；
+  - `get-task-allow` 必须为 true；
+  - 独立安装，**不要用 LiveContainer**；
+  - Ad Hoc / Distribution / 企业签会被 VoiceShortcuts 服务拒绝。
+- 免费 Apple ID 限制：每台设备最多 3 个 App，7 天有效。
+
+**构建**
+
+```bash
+xcodegen generate
+
+xcodebuild \
+  -project CardFace.xcodeproj \
+  -scheme CardFace \
+  -sdk iphoneos \
+  -configuration Release \
+  -destination 'generic/platform=iOS' \
+  -derivedDataPath build \
+  DEVELOPMENT_TEAM=<你的TeamID> \
+  -allowProvisioningUpdates build
+```
+
+默认 bundle ID 是 `com.example.cardface`，请改成你自己的唯一 ID，或让 Xcode 自动签名创建 App ID。
+
+**使用步骤**
+
+1. 打开 App，阅读并接受风险提示；
+2. 等待扫描（iOS 27.2.1 通常少于 1 秒；快速路径回退时可能 10–20 秒）；
+3. 选择银行卡/交通卡 → 选择图片 → 裁剪 → 应用；
+4. 从多任务强制退出 Wallet，再重新打开查看新卡面；
+5. 需要恢复时，在卡片详情或“备份管理”里还原原始卡面/历史快照。
+
+**风险与合规**
+
+- 底层使用未修补的 iOS 0-day；Apple 可能在后续系统更新中修复。
+- 仅限本人设备、本人卡片、个性化用途；不要用于欺诈、未授权访问或绕过支付控制。
+- 卡面修改不改变 Secure Element 中的余额或支付凭证，但异常时可能需要重新添加卡片；应用前会自动备份原图。
+- 可能违反 Apple、银行或交通卡服务条款；风险自负，不提供任何担保。
+- 仓库不包含签名 IPA、provisioning profile、设备 UDID 或卡面备份。
+
+**许可与致谢**
+
+- hotd0g：Simon Münch（lostfnm），GPL-3.0；
+- 裁剪组件参考 AirCard-iOS（Mak5er），MIT；
+- 本项目按 GPL-3.0 分发，作者 **banbo**。
+
+---
+
 ## Features
 
 - Automatically discover payment cards and transit cards in Wallet.
