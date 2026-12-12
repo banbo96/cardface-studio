@@ -9,6 +9,8 @@
 - `simulator-smoke.png`：CI 模拟器启动冒烟截图
 
 > **重要：未签名 IPA 不能直接安装运行。** GitHub Actions Runner 没有你的 Apple Development 证书/profile。请使用你自己的 Apple ID 以 **Apple Development** 开发签名重签后再安装；不要把签名 IPA/描述文件公开。
+>
+> 如果你的签名 profile 的 App ID 不是 `com.example.cardface`，先运行 `./scripts/set-bundle-id.sh <ipa> <profile-bundle-id>` 改 IPA 的 bundle ID，再签名；否则会出现 `application-identifier` 不匹配。
 
 ## 功能
 

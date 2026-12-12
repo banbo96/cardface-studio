@@ -34,6 +34,13 @@ Author: **banbo** · Version **1.4 (Build 6)** · Tested on **iPhone 18 Pro, iOS
   - 独立安装，**不要用 LiveContainer**；
   - Ad Hoc / Distribution / 企业签会被 VoiceShortcuts 服务拒绝。
 - 免费 Apple ID 限制：每台设备最多 3 个 App，7 天有效。
+- 如果签名工具/profile 的 App ID 与 IPA 的 bundle ID 不一致，先改 IPA：
+
+  ```bash
+  ./scripts/set-bundle-id.sh CardFace-1.4-build6-unsigned.ipa <profile 的 bundle ID>
+  ```
+
+  然后再签名安装；否则会出现 `application-identifier` 不匹配。
 
 **构建**
 
@@ -106,6 +113,8 @@ See [SIGNING.md](SIGNING.md) for the signing rules. In short:
 - `get-task-allow` must be true;
 - install standalone; do **not** use LiveContainer;
 - Ad Hoc / Distribution / enterprise profiles are rejected by the VoiceShortcuts service.
+- If your signing profile's App ID differs from the IPA's bundle ID, run
+  `./scripts/set-bundle-id.sh <ipa> <profile-bundle-id>` before signing.
 
 ---
 
@@ -158,6 +167,7 @@ CardFace/
   CardPhotoCropView.swift
   WalletBridge.h/.m          # hotd0g-derived sandbox-escape bridge
   Assets.xcassets/
+scripts/set-bundle-id.sh     # align an unsigned IPA with your profile App ID
 project.yml                  # XcodeGen project definition
 SIGNING.md
 LICENSE                      # GPL-3.0 (hotd0g)
