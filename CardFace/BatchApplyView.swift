@@ -198,11 +198,11 @@ struct BatchApplyView: View {
                 Text(card.organization)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                HStack(spacing: 6) {
-                    Badge(text: card.isTransit ? "交通卡" : "银行卡",
-                          color: card.isTransit ? .green : .blue)
-                    if card.isModified { Badge(text: "已更换", color: .orange) }
-                }
+                    HStack(spacing: 6) {
+                        Badge(text: card.isTransit ? "交通卡" : "银行卡",
+                              color: card.isTransit ? .green : .blue)
+                        if card.hasBackup { Badge(text: "有备份", color: .orange) }
+                    }
             }
 
             Spacer(minLength: 4)

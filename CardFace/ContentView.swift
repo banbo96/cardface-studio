@@ -339,7 +339,6 @@ struct CardDetailView: View {
     @State private var confirmApply = false
     @State private var confirmRestore = false
     @State private var backupKnown: Bool?
-    @State private var artStateNow: String?
     @State private var cropAspect: CGFloat = 1536.0 / 969.0
     @State private var artSizeText = "读取中…"
     @State private var showFileImporter = false
@@ -347,7 +346,6 @@ struct CardDetailView: View {
     @State private var previewItem: PreviewImage?
 
     private var hasBackup: Bool { backupKnown ?? card.hasBackup }
-    private var displayedArtState: String { artStateNow ?? card.artState }
 
     private var variantText: String {
         var parts: [String] = []
@@ -448,20 +446,14 @@ struct CardDetailView: View {
                 Badge(text: card.isTransit ? "交通卡" : "银行卡",
                       color: card.isTransit ? .green : .blue)
                 if hasBackup {
-                    Badge(text: displayedArtState == "original" ? "原始卡面" : "已更换",
-                          color: displayedArtState == "original" ? .green : .orange)
+                    Badge(text: "有备份", color: .orange)
                 } else {
-                    Badge(text: "尚未备份", color: .gray)
+                    Badge(text: "无备份", color: .gray)
                 }
                 if card.isDynamicCard { Badge(text: "动态卡面", color: .orange) }
                 if card.has2x { Badge(text: "2x", color: .gray) }
                 if card.has3x { Badge(text: "3x", color: .gray) }
                 if card.hasPDF { Badge(text: "PDF", color: .gray) }
-            }
-            if card.isModified, let modified = card.lastModified {
-                Text("最后更换：\(modified.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
             if card.isDynamicCard {
                 Text("Apple Card 使用动态 Metal 渲染，无法用静态图替换卡面。")
@@ -647,7 +639,6 @@ struct CardDetailView: View {
             isBusy = false
             if outcome.ok {
                 backupKnown = true
-                artStateNow = "modified"
                 currentImage = await service.preview(cardID: card.id, highQuality: true)
                 alert = AlertItem(title: "已应用", message: outcome.message + "。\n\n请从多任务强制退出 Wallet 再重新打开。")
             } else {
@@ -662,7 +653,6 @@ struct CardDetailView: View {
             let outcome = await service.restore(cardID: card.id)
             isBusy = false
             if outcome.ok {
-                artStateNow = "original"
                 currentImage = await service.preview(cardID: card.id, highQuality: true)
                 alert = AlertItem(title: "已还原", message: outcome.message + "。\n\n请从多任务强制退出 Wallet 再重新打开。")
             } else {
@@ -677,7 +667,6 @@ struct CardDetailView: View {
             let outcome = await service.undoLastRestore()
             isBusy = false
             if outcome.ok {
-                artStateNow = "modified"
                 currentImage = await service.preview(cardID: card.id, highQuality: true)
                 alert = AlertItem(title: "已撤销还原", message: outcome.message + "。\n\n请从多任务强制退出 Wallet 再重新打开。")
             } else {
