@@ -116,6 +116,7 @@ struct BackupEntry: Identifiable {
     let totalSize: Int
     let modified: Date?
     let versions: [BackupVersion]
+    let isMatched: Bool     // matches a card in the current Wallet scan
 
     var totalSizeWithVersions: Int {
         totalSize + versions.reduce(0) { $0 + $1.totalSize }

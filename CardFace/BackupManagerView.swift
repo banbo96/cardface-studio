@@ -189,15 +189,15 @@ struct BackupManagerView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
-            if entry.cardID == nil {
-                Text("先在主列表扫描到这张卡，才能一键还原。")
+            if !entry.isMatched {
+                Text("未匹配当前扫描列表，仍可尝试还原；如果卡片已从 Wallet 移除会失败。")
                     .font(.caption2)
                     .foregroundStyle(.orange)
             }
             HStack(spacing: 12) {
                 Button("还原原卡面") { restore(entry) }
                     .buttonStyle(.bordered)
-                    .disabled(entry.cardID == nil || isWorking)
+                    .disabled(isWorking)
                 Button("删除备份", role: .destructive) { pendingDelete = entry }
                     .buttonStyle(.bordered)
                     .disabled(isWorking)
@@ -218,7 +218,7 @@ struct BackupManagerView: View {
                             Spacer()
                             Button("还原") { restoreSnapshot(entry, version) }
                                 .buttonStyle(.bordered)
-                                .disabled(entry.cardID == nil || isWorking)
+                                .disabled(isWorking)
                             Button("删除", role: .destructive) {
                                 pendingVersionDelete = (entry, version)
                             }

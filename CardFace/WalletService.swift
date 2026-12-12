@@ -441,7 +441,7 @@ final class WalletService: ObservableObject {
             }()
             let card = cards.first { safeToken($0.id) == safeID }
             let metaCardID = meta?["cardID"] as? String
-            let cardID = card?.id ?? metaCardID
+            let cardID = card?.id ?? metaCardID ?? safeID
             let metaName = meta?["name"] as? String
             let displayName = card?.name ?? metaName
                 ?? "未知卡片 · \(safeID.prefix(8))…"
@@ -457,7 +457,8 @@ final class WalletService: ObservableObject {
                 fileCount: count,
                 totalSize: total,
                 modified: values?.contentModificationDate,
-                versions: loadVersions(dir)
+                versions: loadVersions(dir),
+                isMatched: card != nil
             ))
         }
         return entries.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
