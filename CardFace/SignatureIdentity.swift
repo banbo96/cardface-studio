@@ -30,16 +30,34 @@ enum SignatureIdentity {
         return suffix == bundleID
     }
 
-    static var statusOK: Bool { appIDMatchesBundle && getTaskAllow }
+    enum StatusLevel {
+        case ok
+        case warning
+        case error
+    }
+
+    /// Hard requirement for the siriactionsd bookmark path. Tested on iOS 27.2.1:
+    /// a matching Ad Hoc profile (get-task-allow=false) can scan, while a bundle
+    /// ID/App ID mismatch fails even with a development profile.
+    static var canScan: Bool { appIDMatchesBundle }
+
+    /// Ideal state: matching App ID and a development profile.
+    static var statusOK: Bool { canScan && getTaskAllow }
+
+    static var statusLevel: StatusLevel {
+        if !canScan { return .error }
+        return getTaskAllow ? .ok : .warning
+    }
 
     static var statusText: String {
-        if appIDMatchesBundle && getTaskAllow {
+        switch statusLevel {
+        case .ok:
             return "签名身份正常（开发签名）"
-        }
-        if !appIDMatchesBundle {
+        case .warning:
+            return "App ID 已匹配（Ad Hoc/非开发签名，可尝试扫描）"
+        case .error:
             return "Bundle ID 与 App ID 不匹配"
         }
-        return "get-task-allow=否（分发/Ad Hoc 或非调试签名）"
     }
 
     static var diagnosticText: String {
@@ -49,6 +67,7 @@ enum SignatureIdentity {
         Team: \(teamID)
         get-task-allow: \(getTaskAllow ? "是" : "否")
         Bundle/App ID 匹配: \(appIDMatchesBundle ? "是" : "否")
+        可扫描: \(canScan ? "是" : "否")
         状态: \(statusText)
         """
     }

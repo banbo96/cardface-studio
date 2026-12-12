@@ -5,7 +5,7 @@ A personal iOS app for customizing Apple Wallet card artwork on **your own devic
 > **Research / exploit project — not an App Store app.**
 > This project uses the public hotd0g sandbox escape (an unpatched iOS 0-day at the time of writing) to modify Wallet's local card-art cache. It is not affiliated with Apple. Use only on devices and cards you own; back up your card art; use at your own risk. Do not use it for fraud, unauthorized access, or bypassing payment controls.
 
-Author: **banbo** · Version **1.4 (Build 6)** · Tested on **iPhone 18 Pro, iOS 27.2.1**.
+Author: **banbo** · Version **1.4 (Build 7)** · Tested on **iPhone 18 Pro, iOS 27.2.1**.
 
 ---
 
@@ -22,22 +22,22 @@ Author: **banbo** · Version **1.4 (Build 6)** · Tested on **iPhone 18 Pro, iOS
 - 备份管理：查看备份大小/时间，导出/导入 `.cardfacebackup`，删除备份或快照；
 - 批量应用：多选卡片，用同一张图一次写入；
 - 尺寸自适应：读取每张卡现有 `@2x`/`@3x` 卡面的实际尺寸，按原尺寸输出；
-- 启动签名自检：签名身份不匹配或不是开发签名时，首页红色提示。
+- 启动签名自检：Bundle ID 与 App ID 不匹配时红色提示；已匹配的 Ad Hoc 签名显示橙色提醒，仍可直接扫描。
 
 **环境与签名**
 
 - iPhone 18 Pro、iOS 27.2.1 已实测；其他 iOS 版本请自行验证。
 - macOS + Xcode 26.3+ + XcodeGen。
-- 必须使用**自己的 Apple ID** 做 **Apple Development** 开发签名：
-  - profile 的 App ID 必须与 App 的 bundle ID 一致，或使用 wildcard；
-  - `get-task-allow` 必须为 true；
-  - 独立安装，**不要用 LiveContainer**；
-  - Ad Hoc / Distribution / 企业签会被 VoiceShortcuts 服务拒绝。
+- 必须使用**自己的 Apple ID** 和匹配的签名 profile：
+  - **硬性要求：profile 的 App ID 必须与 App 的 bundle ID 一致，或使用 wildcard。** 不匹配时 `application-identifier` 对不上，扫描会失败。
+  - 推荐 **Apple Development** 开发签名（`get-task-allow=true`），最稳定。
+  - **已实测：匹配的 Ad Hoc 签名（`get-task-allow=false`）在 iOS 27.2.1 上也能扫描**；如果 Ad Hoc 失败，再改用 Apple Development。
+  - 独立安装，**不要用 LiveContainer**。
 - 免费 Apple ID 限制：每台设备最多 3 个 App，7 天有效。
 - 如果签名工具/profile 的 App ID 与 IPA 的 bundle ID 不一致，先改 IPA：
 
   ```bash
-  ./scripts/set-bundle-id.sh CardFace-1.4-build6-unsigned.ipa <profile 的 bundle ID>
+  ./scripts/set-bundle-id.sh CardFace-1.4-build7-unsigned.ipa <profile 的 bundle ID>
   ```
 
   然后再签名安装；否则会出现 `application-identifier` 不匹配。
@@ -95,7 +95,7 @@ xcodebuild \
 - Backup manager: list, export/import a `.cardfacebackup` archive, delete backups/snapshots.
 - Batch apply: select multiple cards and apply one image to all of them.
 - Size adaptation: read the card's existing `@2x`/`@3x` sizes and render at those dimensions.
-- Signature preflight: warn when the app is not Apple-Development-signed or the App ID does not match the bundle ID.
+- Signature preflight: red only when the App ID does not match the bundle ID; a matching Ad Hoc signature gets an orange notice and can still scan.
 - No network access; backups stay in the app sandbox.
 
 ---
@@ -109,10 +109,10 @@ xcodebuild \
 
 See [SIGNING.md](SIGNING.md) for the signing rules. In short:
 
-- App ID must match the app's bundle ID (or use a wildcard App ID);
-- `get-task-allow` must be true;
-- install standalone; do **not** use LiveContainer;
-- Ad Hoc / Distribution / enterprise profiles are rejected by the VoiceShortcuts service.
+- **Hard requirement: the profile's App ID must match the app's bundle ID (or use a wildcard App ID).** A mismatch makes `application-identifier` disagree and the scan fails.
+- **Apple Development is recommended** (`get-task-allow=true`).
+- **Tested: a matching Ad Hoc profile (`get-task-allow=false`) also scanned successfully on iOS 27.2.1.** If Ad Hoc fails for you, switch to Apple Development.
+- Install standalone; do **not** use LiveContainer.
 - If your signing profile's App ID differs from the IPA's bundle ID, run
   `./scripts/set-bundle-id.sh <ipa> <profile-bundle-id>` before signing.
 

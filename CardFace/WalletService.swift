@@ -55,7 +55,7 @@ final class WalletService: ObservableObject {
             var dict = raw as? [AnyHashable: Any] ?? [:]
             var retried = false
 
-            if !dict.bool("ok"), SignatureIdentity.statusOK, Self.isTransient(dict) {
+            if !dict.bool("ok"), SignatureIdentity.canScan, Self.isTransient(dict) {
                 retried = true
                 hd_forget_connection()
                 raw = hd_wallet_list_cards()
@@ -123,9 +123,9 @@ final class WalletService: ObservableObject {
                     }
                 } else {
                     self.errorMessage = Self.friendlyError(dict)
-                    self.status = SignatureIdentity.statusOK
+                    self.status = SignatureIdentity.canScan
                         ? "扫描失败（漏洞可能已被修补，或 VoiceShortcuts 不可用）"
-                        : "扫描失败：签名身份异常"
+                        : "扫描失败：签名身份不匹配"
                 }
             }
         }
@@ -571,14 +571,14 @@ final class WalletService: ObservableObject {
         let stage = dict.str("stage")
         let base = raw.isEmpty ? (detail.isEmpty ? "扫描失败" : detail) : raw
 
-        if !SignatureIdentity.statusOK {
-            return "签名身份不正确：\(SignatureIdentity.statusText)\n请用 Apple Development 开发签名，并确保 App ID 与 Bundle ID 匹配；不要用 Ad Hoc/分发签名或 LiveContainer。\n\n\(base)"
+        if !SignatureIdentity.canScan {
+            return "签名身份不匹配：\(SignatureIdentity.statusText)\n请把 IPA 的 Bundle ID 改成签名 profile 的 App ID（或使用 wildcard）后重新签名。匹配的 Ad Hoc 也可尝试；Apple Development 更稳。不要用 LiveContainer。\n\n\(base)"
         }
 
         let combined = (raw + " " + detail + " " + stage).lowercased()
         if combined.contains("4097") || combined.contains("no reply") ||
             combined.contains("interrupt") || combined.contains("carrier") {
-            return "siriactionsd 连接被中断/不可用。\n请强退 App、重启手机后再试；确认是 Apple Development 签名且独立安装。\n\n\(base)"
+            return "siriactionsd 连接被中断/不可用。\n请强退 App、重启手机后再试；确认 Bundle ID 与 App ID 匹配且独立安装；Ad Hoc 可先尝试，仍失败请换 Apple Development。\n\n\(base)"
         }
         if stage.contains("grant") {
             return "无法取得 Wallet 文件访问权限。\n漏洞可能已被修补，或签名/系统状态异常。\n\n\(base)"

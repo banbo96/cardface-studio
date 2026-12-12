@@ -19,16 +19,19 @@ struct ContentView: View {
                     statusHeader
                 }
 
-                if !SignatureIdentity.statusOK {
+                if SignatureIdentity.statusLevel != .ok {
                     Section {
                         NavigationLink {
                             AboutView()
                         } label: {
                             HStack(alignment: .top, spacing: 8) {
-                                Image(systemName: "xmark.octagon.fill")
-                                    .foregroundStyle(.red)
+                                Image(systemName: SignatureIdentity.canScan
+                                      ? "exclamationmark.triangle.fill" : "xmark.octagon.fill")
+                                    .foregroundStyle(SignatureIdentity.canScan ? Color.orange : Color.red)
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text("签名身份异常，扫描大概率失败")
+                                    Text(SignatureIdentity.canScan
+                                         ? "Ad Hoc / 非开发签名（可尝试扫描）"
+                                         : "签名身份不匹配，扫描会失败")
                                         .font(.subheadline.weight(.semibold))
                                     Text(SignatureIdentity.statusText)
                                         .font(.footnote)
@@ -76,7 +79,7 @@ struct ContentView: View {
                 if let error = service.errorMessage {
                     Section("错误") {
                         Text(error).font(.footnote).foregroundStyle(.red)
-                        Text("扫描失败时请到“关于”页检查签名身份：Bundle ID 必须与 App ID 匹配，且 get-task-allow 应为“是”。")
+                        Text("扫描失败时请到“关于”页检查签名身份：Bundle ID 必须与 App ID 匹配；匹配的 Ad Hoc 可先尝试，若失败请改用 Apple Development。")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                         if !service.log.isEmpty {
@@ -122,7 +125,7 @@ struct ContentView: View {
                     Button {
                         if !acceptedRisk {
                             showDisclaimer = true
-                        } else if !SignatureIdentity.statusOK {
+                        } else if !SignatureIdentity.canScan {
                             showSignatureAlert = true
                         } else {
                             service.scan()
@@ -141,7 +144,7 @@ struct ContentView: View {
                     if service.cards.isEmpty && !service.isScanning { service.scan() }
                 } else if acceptedRisk {
                     if service.cards.isEmpty && !service.isScanning {
-                        if SignatureIdentity.statusOK {
+                        if SignatureIdentity.canScan {
                             service.scan()
                         } else if !signatureAlertShown {
                             signatureAlertShown = true
@@ -155,16 +158,22 @@ struct ContentView: View {
             .sheet(isPresented: $showDisclaimer) {
                 DisclaimerView(accepted: $acceptedRisk) {
                     showDisclaimer = false
-                    if service.cards.isEmpty { service.scan() }
+                    if service.cards.isEmpty {
+                        if SignatureIdentity.canScan {
+                            service.scan()
+                        } else {
+                            showSignatureAlert = true
+                        }
+                    }
                 }
                 .interactiveDismissDisabled()
             }
-            .alert("签名身份可能不正确", isPresented: $showSignatureAlert) {
+            .alert("签名身份不匹配", isPresented: $showSignatureAlert) {
                 Button("仍要扫描") { service.scan() }
                 Button("取消", role: .cancel) {}
             } message: {
                 Text(SignatureIdentity.statusText +
-                     "\n\n请用 Apple Development 开发签名，并确保 App ID 与 Bundle ID 匹配；不要用 Ad Hoc/分发签名或 LiveContainer。")
+                     "\n\nIPA 的 Bundle ID 必须与签名 profile 的 App ID 一致（或使用 wildcard）。请先用 scripts/set-bundle-id.sh 改 IPA，再重新签名。\n\n匹配的 Ad Hoc 签名也可尝试；Apple Development 更稳。不要用 LiveContainer。")
             }
         }
     }
@@ -524,6 +533,33 @@ struct DisclaimerView: View {
 }
 
 struct AboutView: View {
+    private var signatureIcon: String {
+        switch SignatureIdentity.statusLevel {
+        case .ok: return "checkmark.circle.fill"
+        case .warning: return "exclamationmark.triangle.fill"
+        case .error: return "xmark.octagon.fill"
+        }
+    }
+
+    private var signatureColor: Color {
+        switch SignatureIdentity.statusLevel {
+        case .ok: return .green
+        case .warning: return .orange
+        case .error: return .red
+        }
+    }
+
+    private var signatureDetail: String {
+        switch SignatureIdentity.statusLevel {
+        case .ok:
+            return "Bundle ID 与 App ID 匹配，且是开发签名。"
+        case .warning:
+            return "Bundle ID 与 App ID 已匹配；Ad Hoc 签名可先尝试扫描。若扫描失败，请改用 Apple Development。"
+        case .error:
+            return "Bundle ID 与 App ID 不匹配，扫描会失败。请改 IPA 的 Bundle ID（或使用 wildcard）后重新签名。"
+        }
+    }
+
     var body: some View {
         List {
             Section("签名身份（排查用）") {
@@ -533,15 +569,12 @@ struct AboutView: View {
                 LabeledContent("get-task-allow", value: SignatureIdentity.getTaskAllow ? "是" : "否")
 
                 HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: SignatureIdentity.statusOK
-                          ? "checkmark.circle.fill" : "xmark.octagon.fill")
-                        .foregroundStyle(SignatureIdentity.statusOK ? Color.green : Color.red)
+                    Image(systemName: signatureIcon)
+                        .foregroundStyle(signatureColor)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(SignatureIdentity.statusText)
                             .font(.subheadline.weight(.semibold))
-                        Text(SignatureIdentity.statusOK
-                             ? "Bundle ID 与 App ID 匹配，且是开发签名。"
-                             : "请用匹配的 App ID/profile 或 wildcard 重签，并使用 Apple Development 开发签名；否则扫描会失败。")
+                        Text(signatureDetail)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
