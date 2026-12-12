@@ -14,8 +14,8 @@ targets:
       path: CardFace/Info.plist
       properties:
         CFBundleDisplayName: 卡面工坊
-        CFBundleShortVersionString: "1.4"
-        CFBundleVersion: "8"
+        CFBundleShortVersionString: "1.2.6"
+        CFBundleVersion: "9"
         LSRequiresIPhoneOS: true
         NSPhotoLibraryUsageDescription: 选择图片用于制作 Wallet 卡面。
         UIApplicationSceneManifest:

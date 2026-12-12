@@ -585,7 +585,7 @@ struct AboutView: View {
                 }
             }
 
-            Section("卡面工坊 1.4") {
+            Section("卡面工坊 \(AppVersion.short)") {
                 Text("自动发现 Wallet 中的银行卡/交通卡，从相册选择图片，裁剪为 1536×969，备份原卡面后写入本地缓存。")
             }
             Section("风险") {
