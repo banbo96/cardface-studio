@@ -92,6 +92,19 @@ struct RestoreUndo: Identifiable {
     let snapshot: String
 }
 
+enum HealthStatus {
+    case ok
+    case warning
+    case error
+}
+
+struct HealthCheckItem: Identifiable {
+    let id = UUID()
+    let title: String
+    let status: HealthStatus
+    let detail: String
+}
+
 enum AppVersion {
     static var short: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"

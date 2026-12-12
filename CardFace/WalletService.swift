@@ -72,6 +72,82 @@ final class WalletService: ObservableObject {
         loadBackups().reduce(0) { $0 + Int64($1.totalSizeWithVersions) }
     }
 
+    func runHealthCheck() async -> [HealthCheckItem] {
+        var items: [HealthCheckItem] = []
+
+        let signatureStatus: HealthStatus
+        if SignatureIdentity.statusLevel == .ok {
+            signatureStatus = .ok
+        } else if SignatureIdentity.canScan {
+            signatureStatus = .warning
+        } else {
+            signatureStatus = .error
+        }
+        items.append(HealthCheckItem(
+            title: "签名身份",
+            status: signatureStatus,
+            detail: SignatureIdentity.diagnosticText
+        ))
+
+        let modifiable = cards.filter(\.isModifiable).count
+        items.append(HealthCheckItem(
+            title: "卡片扫描",
+            status: modifiable > 0 ? .ok : .warning,
+            detail: modifiable > 0
+                ? "已发现 \(modifiable) 张可更换卡（共 \(cards.count) 张）"
+                : "尚未发现可更换卡片，请先回主列表扫描"
+        ))
+
+        let fm = FileManager.default
+        try? fm.createDirectory(at: walletBackupDirectory, withIntermediateDirectories: true)
+        let backupCount = loadBackups().count
+        let backupBytes = backupStorageBytes()
+        let writable = fm.isWritableFile(atPath: walletBackupDirectory.path)
+        items.append(HealthCheckItem(
+            title: "备份目录",
+            status: writable ? .ok : .error,
+            detail: writable
+                ? "\(backupCount) 份备份 · \(ByteCountFormatter.string(fromByteCount: backupBytes, countStyle: .file))"
+                : "备份目录不可写"
+        ))
+
+        let free = availableBytes()
+        let freeText = free > 0
+            ? ByteCountFormatter.string(fromByteCount: free, countStyle: .file)
+            : "未知"
+        items.append(HealthCheckItem(
+            title: "可用空间",
+            status: free == 0 || free > 200 * 1024 * 1024 ? .ok : .warning,
+            detail: "当前可用 \(freeText)"
+        ))
+
+        let probe: [AnyHashable: Any] = await withCheckedContinuation { cont in
+            queue.async {
+                let result = hd_wallet_write_probe()
+                cont.resume(returning: result as? [AnyHashable: Any] ?? [:])
+            }
+        }
+        let probeOK = probe.bool("ok")
+        let probeStage = probe.str("stage")
+        let probeErrors = probe["errors"] as? [String] ?? []
+        items.append(HealthCheckItem(
+            title: "Wallet 写入探针",
+            status: probeOK ? .ok : .error,
+            detail: probeOK
+                ? "写入/读取/删除探针成功"
+                : "失败（\(probeStage.isEmpty ? "未知阶段" : probeStage)）"
+                    + (probeErrors.isEmpty ? "" : "：\(probeErrors.prefix(2).joined(separator: "；"))")
+        ))
+
+        items.append(HealthCheckItem(
+            title: "环境",
+            status: .ok,
+            detail: "iOS \(UIDevice.current.systemVersion) · \(AppVersion.display)"
+        ))
+
+        return items
+    }
+
     func scan() {
         guard !isScanning else { return }
         isScanning = true

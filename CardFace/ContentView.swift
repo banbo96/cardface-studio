@@ -43,7 +43,7 @@ struct ContentView: View {
                 if SignatureIdentity.statusLevel != .ok {
                     Section {
                         NavigationLink {
-                            AboutView()
+                            AboutView(service: service)
                         } label: {
                             HStack(alignment: .top, spacing: 8) {
                                 Image(systemName: SignatureIdentity.canScan
@@ -181,7 +181,7 @@ struct ContentView: View {
                     .disabled(service.isScanning)
                 }
                 ToolbarItem(placement: .topBarLeading) {
-                    NavigationLink { AboutView() } label: { Image(systemName: "info.circle") }
+                    NavigationLink { AboutView(service: service) } label: { Image(systemName: "info.circle") }
                 }
             }
             .onAppear {
@@ -734,6 +734,46 @@ struct DisclaimerView: View {
 }
 
 struct AboutView: View {
+    @ObservedObject var service: WalletService
+    @State private var health: [HealthCheckItem] = []
+    @State private var isChecking = false
+
+    private func healthColor(_ status: HealthStatus) -> Color {
+        switch status {
+        case .ok: return .green
+        case .warning: return .orange
+        case .error: return .red
+        }
+    }
+
+    private func healthIcon(_ status: HealthStatus) -> String {
+        switch status {
+        case .ok: return "checkmark.circle.fill"
+        case .warning: return "exclamationmark.triangle.fill"
+        case .error: return "xmark.octagon.fill"
+        }
+    }
+
+    private func healthText(_ status: HealthStatus) -> String {
+        switch status {
+        case .ok: return "正常"
+        case .warning: return "注意"
+        case .error: return "异常"
+        }
+    }
+
+    private var healthReport: String {
+        health.map { "\($0.title)：\(healthText($0.status)) — \($0.detail)" }
+            .joined(separator: "\n")
+    }
+
+    private func runHealth() {
+        isChecking = true
+        Task {
+            health = await service.runHealthCheck()
+            isChecking = false
+        }
+    }
     private var signatureIcon: String {
         switch SignatureIdentity.statusLevel {
         case .ok: return "checkmark.circle.fill"
@@ -783,6 +823,40 @@ struct AboutView: View {
 
                 Button("复制签名信息") {
                     UIPasteboard.general.string = SignatureIdentity.diagnosticText
+                }
+            }
+
+            Section("一键体检") {
+                Button {
+                    runHealth()
+                } label: {
+                    Label(isChecking ? "正在检查…" : "运行体检", systemImage: "stethoscope")
+                }
+                .disabled(isChecking)
+
+                if isChecking {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                }
+
+                ForEach(health) { item in
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: healthIcon(item.status))
+                            .foregroundStyle(healthColor(item.status))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.title).font(.subheadline.weight(.semibold))
+                            Text(item.detail)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
+                    }
+                }
+
+                if !health.isEmpty {
+                    Button("复制体检报告") {
+                        UIPasteboard.general.string = healthReport
+                    }
                 }
             }
 
