@@ -1,9 +1,10 @@
-# CardFace Studio 1.4（Build 7）
+# CardFace Studio 1.4（Build 8）
 
 一个在本人设备上自定义 Apple Wallet 银行卡/交通卡卡面的 iOS App。通过公开的 hotd0g 沙盒逃逸修改 Wallet 本地卡面缓存；不联网、不上传数据。
 
-## 本次修正（Build 7）
+## 本次修正（Build 8）
 
+- 公开工程默认 Bundle ID 改为 `com.cardface.studio`（与分享包一致），Build 8 起无需再手动改默认值。
 - 修正签名自检：**Bundle ID 与 App ID 匹配的 Ad Hoc 签名不再被红色拦截**，改为橙色提醒并允许直接扫描。
 - 红色拦截只保留给真正的致命问题：Bundle ID 与 App ID 不匹配。
 - 更新错误提示与“关于”页文案，明确 Ad Hoc 在 App ID 匹配时可尝试，Apple Development 更稳。
@@ -11,13 +12,13 @@
 
 ## 发布资产
 
-- `CardFace-1.4-build7-unsigned.ipa`：**未签名 IPA**
-- `CardFace-1.4-build7-unsigned.ipa.sha256`：SHA-256 校验
+- `CardFace-1.4-build8-unsigned.ipa`：**未签名 IPA**
+- `CardFace-1.4-build8-unsigned.ipa.sha256`：SHA-256 校验
 - `simulator-smoke.png`：CI 模拟器启动冒烟截图
 
 > **重要：未签名 IPA 不能直接安装运行。** GitHub Actions Runner 没有你的证书/profile。请使用你自己的 Apple ID 重签后再安装；不要把签名 IPA/描述文件公开。
 >
-> **默认 Bundle ID 保持 `com.example.cardface` 不变，工程默认值不要改。** 只有签名 profile 的 App ID 与该默认值不一致时，才在签名前用 `./scripts/set-bundle-id.sh <ipa> <profile-bundle-id>` 临时对齐一份 IPA 副本。
+> **默认 Bundle ID 为 `com.cardface.studio`，工程默认值不要改。** 只有签名 profile 的 App ID 与该默认值不一致时，才在签名前用 `./scripts/set-bundle-id.sh <ipa> <profile-bundle-id>` 临时对齐一份 IPA 副本。
 
 ## 功能
 

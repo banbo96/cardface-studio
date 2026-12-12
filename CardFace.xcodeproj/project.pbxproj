@@ -266,7 +266,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.cardface;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cardface.studio;
 				PRODUCT_NAME = CardFace;
 				SDKROOT = iphoneos;
 				SWIFT_OBJC_BRIDGING_HEADER = "CardFace/Bridging-Header.h";
@@ -287,7 +287,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.cardface;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cardface.studio;
 				PRODUCT_NAME = CardFace;
 				SDKROOT = iphoneos;
 				SWIFT_OBJC_BRIDGING_HEADER = "CardFace/Bridging-Header.h";

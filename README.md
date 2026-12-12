@@ -5,7 +5,7 @@ A personal iOS app for customizing Apple Wallet card artwork on **your own devic
 > **Research / exploit project — not an App Store app.**
 > This project uses the public hotd0g sandbox escape (an unpatched iOS 0-day at the time of writing) to modify Wallet's local card-art cache. It is not affiliated with Apple. Use only on devices and cards you own; back up your card art; use at your own risk. Do not use it for fraud, unauthorized access, or bypassing payment controls.
 
-Author: **banbo** · Version **1.4 (Build 7)** · Tested on **iPhone 18 Pro, iOS 27.2.1**.
+Author: **banbo** · Version **1.4 (Build 8)** · Tested on **iPhone 18 Pro, iOS 27.2.1**.
 
 ---
 
@@ -34,10 +34,10 @@ Author: **banbo** · Version **1.4 (Build 7)** · Tested on **iPhone 18 Pro, iOS
   - **已实测：匹配的 Ad Hoc 签名（`get-task-allow=false`）在 iOS 27.2.1 上也能扫描**；如果 Ad Hoc 失败，再改用 Apple Development。
   - 独立安装，**不要用 LiveContainer**。
 - 免费 Apple ID 限制：每台设备最多 3 个 App，7 天有效。
-- **默认 Bundle ID 保持不变（工程为 `com.example.cardface`），不需要为了签名去改工程。** 只有签名 profile 的 App ID 与 IPA 的 bundle ID 不一致时，才需要在签名前临时改一份 IPA：
+- **默认 Bundle ID 为 `com.cardface.studio`，不需要为了签名去改工程。** 只有签名 profile 的 App ID 与 IPA 的 bundle ID 不一致时，才需要在签名前临时改一份 IPA：
 
   ```bash
-  ./scripts/set-bundle-id.sh CardFace-1.4-build7-unsigned.ipa <profile 的 bundle ID>
+  ./scripts/set-bundle-id.sh CardFace-1.4-build8-unsigned.ipa <profile 的 bundle ID>
   ```
 
   然后再签名安装；否则会出现 `application-identifier` 不匹配。`project.yml` 里的默认值不要改。
@@ -58,7 +58,7 @@ xcodebuild \
   -allowProvisioningUpdates build
 ```
 
-默认 bundle ID 是 `com.example.cardface`，请改成你自己的唯一 ID，或让 Xcode 自动签名创建 App ID。
+默认 bundle ID 是 `com.cardface.studio`；本地签名时让 Xcode 为它创建匹配的 App ID，或使用 wildcard。只有签名环境要求已有 App ID 时才改。
 
 **使用步骤**
 
@@ -113,7 +113,7 @@ See [SIGNING.md](SIGNING.md) for the signing rules. In short:
 - **Apple Development is recommended** (`get-task-allow=true`).
 - **Tested: a matching Ad Hoc profile (`get-task-allow=false`) also scanned successfully on iOS 27.2.1.** If Ad Hoc fails for you, switch to Apple Development.
 - Install standalone; do **not** use LiveContainer.
-- **The default bundle ID is unchanged (`com.example.cardface`); do not edit it just to match a profile.** Only if your profile's App ID differs, make a temporary copy of the IPA and align its bundle ID:
+- **The default bundle ID is `com.cardface.studio`; do not edit it just to match a profile.** Only if your profile's App ID differs, make a temporary copy of the IPA and align its bundle ID:
   `./scripts/set-bundle-id.sh <ipa> <profile-bundle-id>` before signing.
 
 ---
@@ -136,7 +136,7 @@ xcodebuild \
 
 Then install `build/Build/Products/Release-iphoneos/CardFace.app` to your device with Xcode or `devicectl`.
 
-The default bundle identifier is `com.example.cardface` and is kept unchanged. For local signing, let Xcode create a matching App ID for it, or use a wildcard App ID; only change the bundle ID if your signing setup requires an existing App ID.
+The default bundle identifier is `com.cardface.studio`. For local signing, let Xcode create a matching App ID for it, or use a wildcard App ID; only change the bundle ID if your signing setup requires an existing App ID.
 
 ---
 
