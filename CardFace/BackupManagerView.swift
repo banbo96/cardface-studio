@@ -248,7 +248,7 @@ struct BackupManagerView: View {
                 row(entry)
             }
         } footer: {
-            Text("备份只包含卡面图片，不包含支付凭证、余额或卡号。导出文件请妥善保管。")
+            Text("备份只包含卡面图片，不包含支付凭证、余额或卡号。卸载 App 会删除这些备份，建议先导出到“文件”保存。")
         }
     }
 

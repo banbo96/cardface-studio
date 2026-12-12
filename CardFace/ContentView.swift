@@ -788,6 +788,7 @@ struct DisclaimerView: View {
                         bullet("需要侧载；免费开发者签名 7 天后失效。")
                         bullet("这不是 Apple 官方功能，可能违反 Apple/银行/交通卡服务条款。")
                         bullet("修改失败可能导致该卡需要重新添加到钱包；应用前会自动备份原卡面。")
+                        bullet("卸载 App 不会自动还原已修改卡面；卸载前请先还原原卡面，或在备份管理导出备份。")
                         bullet("卡面文件不影响 Secure Element 中的余额和支付凭证。")
                         bullet("本应用不联网、不上传数据。")
                     }
@@ -956,6 +957,11 @@ struct AboutView: View {
 
             Section("卡面工坊 \(AppVersion.short)") {
                 Text("自动发现钱包中的银行卡/交通卡，从相册选择图片，裁剪为 1536×969，备份原卡面后写入本地缓存。")
+            }
+            Section("卸载与卡面保留") {
+                Text("卡面写在 Wallet 的本地缓存中，卸载 App 不会立即还原。")
+                Text("重新添加卡片、Wallet 重新下载资料、iOS 更新或恢复、换机、退出 iCloud、缓存重建等，都可能恢复官方卡面。")
+                Text("卸载 App 会删除 App 内的原始备份和历史快照；卸载前请先还原原卡面，或在“备份管理”导出 .cardfacebackup 到“文件”。")
             }
             Section("风险") {
                 Text("底层使用 hotd0g 沙盒逃逸（未修补 0-day）。仅限本人设备、本人卡片、个性化用途；不要用于欺诈或未经授权的访问。")
