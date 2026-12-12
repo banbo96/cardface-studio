@@ -327,6 +327,7 @@ enum CardFilter: String, CaseIterable, Identifiable {
 struct CardDetailView: View {
     let card: WalletCard
     @ObservedObject var service: WalletService
+    @Environment(\.openURL) private var openURL
 
     @State private var currentImage: UIImage?
     @State private var currentImageLoaded = false
@@ -584,12 +585,26 @@ struct CardDetailView: View {
     }
 
     private var hints: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Label("应用后从多任务强制退出 Wallet，再重新打开即可看到新卡面。", systemImage: "info.circle")
             Label("卡面修改只影响本地显示，不改变余额或支付凭证。", systemImage: "lock.shield")
+            Button {
+                openWallet()
+            } label: {
+                Label("打开 Wallet", systemImage: "wallet.pass")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+            }
+            .buttonStyle(.bordered)
         }
         .font(.footnote)
         .foregroundStyle(.secondary)
+    }
+
+    private func openWallet() {
+        if let url = URL(string: "wallet://") {
+            openURL(url)
+        }
     }
 
     private func loadPhoto(_ item: PhotosPickerItem?) {
