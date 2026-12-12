@@ -298,14 +298,6 @@ struct CardRow: View {
         .task(id: service.thumbnailRevision) {
             image = await service.thumbnail(cardID: card.id)
         }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button(role: .destructive) {
-                confirmRestore()
-            } label: {
-                Label("还原", systemImage: "arrow.uturn.backward")
-            }
-            .disabled(!card.hasBackup || isRestoring)
-        }
         .contextMenu {
             Button {
                 confirmRestore()
