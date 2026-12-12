@@ -117,6 +117,17 @@ struct HealthCheckItem: Identifiable {
     let detail: String
 }
 
+struct ChangeRecord: Codable, Identifiable {
+    var id = UUID()
+    let date: Date
+    let cardID: String
+    let cardName: String
+    let action: String
+    let ok: Bool
+    let snapshot: String?
+    let message: String?
+}
+
 enum AppVersion {
     static var short: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"

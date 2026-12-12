@@ -12,6 +12,7 @@ final class WalletService: ObservableObject {
     @Published var lastRestoreUndo: RestoreUndo?
     @Published var lastScanAt: Date?
     @Published var applyStage: String?
+    @Published var history: [ChangeRecord] = []
 
     private let queue = DispatchQueue(label: "cardface.wallet.bridge")
     private let thumbnailCache = NSCache<NSString, UIImage>()
@@ -40,6 +41,7 @@ final class WalletService: ObservableObject {
                 }
             }
         }
+        loadHistory()
     }
 
     func recentLog(_ count: Int = 8) -> String {
@@ -71,6 +73,44 @@ final class WalletService: ObservableObject {
 
     func backupStorageBytes() -> Int64 {
         loadBackups().reduce(0) { $0 + Int64($1.totalSizeWithVersions) }
+    }
+
+    private var historyURL: URL {
+        walletBackupDirectory.appendingPathComponent("history.json")
+    }
+
+    private func loadHistory() {
+        guard let data = try? Data(contentsOf: historyURL),
+              let records = try? JSONDecoder().decode([ChangeRecord].self, from: data) else {
+            return
+        }
+        history = records
+    }
+
+    private func saveHistory() {
+        try? FileManager.default.createDirectory(at: walletBackupDirectory,
+                                                 withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(history) else { return }
+        try? data.write(to: historyURL, options: .atomic)
+    }
+
+    private func recordHistory(cardID: String, action: String, ok: Bool,
+                               snapshot: String?, message: String?) {
+        let name = cards.first(where: { $0.id == cardID })?.name ?? cardID
+        history.insert(ChangeRecord(date: Date(), cardID: cardID, cardName: name,
+                                    action: action, ok: ok, snapshot: snapshot,
+                                    message: message), at: 0)
+        if history.count > 200 {
+            history.removeLast(history.count - 200)
+        }
+        saveHistory()
+    }
+
+    func clearHistory() {
+        history = []
+        try? FileManager.default.removeItem(at: historyURL)
     }
 
     func runHealthCheck() async -> [HealthCheckItem] {
@@ -353,7 +393,7 @@ final class WalletService: ObservableObject {
         return (CGSize(width: 1024, height: 646), CGSize(width: 1536, height: 969))
     }
 
-    func apply(cardID: String, image: UIImage) async -> ApplyOutcome {
+    func apply(cardID: String, image: UIImage, recordHistory: Bool = true) async -> ApplyOutcome {
         defer { applyStage = nil }
         applyStage = "读取目标尺寸…"
         let sizes = await artSizes(cardID: cardID)
@@ -412,6 +452,11 @@ final class WalletService: ObservableObject {
             let message = snapshot.isEmpty
                 ? "已备份原卡面并写入新卡面"
                 : "已保存当前卡面快照并写入新卡面"
+            if recordHistory {
+                self.recordHistory(cardID: cardID, action: "更换卡面", ok: true,
+                                   snapshot: snapshot.isEmpty ? nil : snapshot,
+                                   message: nil)
+            }
             return ApplyOutcome(ok: true, message: message,
                                 snapshot: snapshot.isEmpty ? nil : snapshot)
         }
@@ -460,10 +505,11 @@ final class WalletService: ObservableObject {
                 let rollback: ApplyOutcome
                 if let snapshot = outcome.snapshot, !snapshot.isEmpty {
                     rollback = await restoreSnapshot(cardID: card.id, snapshot: snapshot,
-                                                     recordUndo: false)
+                                                     recordUndo: false, recordHistory: false)
                 } else {
                     // First-time apply: the pre-batch state is the original backup.
-                    rollback = await restore(cardID: card.id, recordUndo: false)
+                    rollback = await restore(cardID: card.id, recordUndo: false,
+                                             recordHistory: false)
                 }
                 if let index = results.firstIndex(where: { $0.cardID == card.id }) {
                     if rollback.ok {
@@ -481,7 +527,8 @@ final class WalletService: ObservableObject {
         return (results, rolledBack, cancelled)
     }
 
-    func restore(cardID: String, recordUndo: Bool = true) async -> ApplyOutcome {
+    func restore(cardID: String, recordUndo: Bool = true,
+                 recordHistory: Bool = true) async -> ApplyOutcome {
         let raw: [AnyHashable: Any] = await withCheckedContinuation { cont in
             queue.async {
                 let r = hd_wallet_restore_card(cardID)
@@ -500,6 +547,11 @@ final class WalletService: ObservableObject {
             if recordUndo, !snapshot.isEmpty {
                 let name = cards.first(where: { $0.id == cardID })?.name ?? cardID
                 lastRestoreUndo = RestoreUndo(cardID: cardID, cardName: name, snapshot: snapshot)
+            }
+            if recordHistory {
+                self.recordHistory(cardID: cardID, action: "还原原卡面", ok: true,
+                                   snapshot: snapshot.isEmpty ? nil : snapshot,
+                                   message: nil)
             }
             return ApplyOutcome(ok: true, message: "已恢复原卡面",
                                 snapshot: snapshot.isEmpty ? nil : snapshot)
@@ -879,7 +931,8 @@ final class WalletService: ObservableObject {
     }
 
     func restoreSnapshot(cardID: String, snapshot: String,
-                         recordUndo: Bool = true) async -> ApplyOutcome {
+                         recordUndo: Bool = true,
+                         recordHistory: Bool = true) async -> ApplyOutcome {
         let raw: [AnyHashable: Any] = await withCheckedContinuation { cont in
             queue.async {
                 let r = hd_wallet_restore_snapshot(cardID, snapshot)
@@ -900,6 +953,11 @@ final class WalletService: ObservableObject {
                 lastRestoreUndo = RestoreUndo(cardID: cardID, cardName: name,
                                               snapshot: previous)
             }
+            if recordHistory {
+                self.recordHistory(cardID: cardID, action: "还原快照", ok: true,
+                                   snapshot: previous.isEmpty ? nil : previous,
+                                   message: nil)
+            }
             return ApplyOutcome(ok: true, message: "已还原到快照 \(snapshot)",
                                 snapshot: previous.isEmpty ? nil : previous)
         }
@@ -919,14 +977,19 @@ final class WalletService: ObservableObject {
         }
         lastRestoreUndo = nil
         let outcome = await restoreSnapshot(cardID: undo.cardID, snapshot: undo.snapshot,
-                                            recordUndo: false)
+                                            recordUndo: false, recordHistory: false)
+        if outcome.ok {
+            recordHistory(cardID: undo.cardID, action: "撤销还原", ok: true,
+                          snapshot: outcome.snapshot,
+                          message: "已撤销到还原前卡面")
+        }
         lastRestoreUndo = nil
         return outcome
     }
 
     /// Restore an unmatched backup (or one of its snapshots) into a card the user selects.
     func restoreBackup(_ entry: BackupEntry, snapshot: String? = nil,
-                       to card: WalletCard) async -> ApplyOutcome {
+                       to card: WalletCard, recordHistory: Bool = true) async -> ApplyOutcome {
         let raw: [AnyHashable: Any] = await withCheckedContinuation { cont in
             queue.async {
                 let r = hd_wallet_restore_backup_to_card(entry.id, snapshot ?? "", card.id)
@@ -947,6 +1010,11 @@ final class WalletService: ObservableObject {
                                               snapshot: previous)
             }
             let what = snapshot.map { "快照 \($0)" } ?? "备份"
+            if recordHistory {
+                self.recordHistory(cardID: card.id, action: "关联备份还原", ok: true,
+                                   snapshot: previous.isEmpty ? nil : previous,
+                                   message: what)
+            }
             return ApplyOutcome(ok: true, message: "已把\(what)还原到 \(card.name)",
                                 snapshot: previous.isEmpty ? nil : previous)
         }

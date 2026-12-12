@@ -56,7 +56,7 @@ CardFace 不使用 Push Notifications、Associated Domains 等会阻止 wildcard
 很多签名工具使用已有的 profile/App ID（例如 `TEAM.some.app`），与 IPA 默认的 `com.cardface.studio` 不一致。签名前必须把 IPA 的 `CFBundleIdentifier` 改成 profile 的 Bundle ID。
 
 ```bash
-./scripts/set-bundle-id.sh CardFace-1.2-build23-unsigned.ipa com.yourteam.cardface
+./scripts/set-bundle-id.sh CardFace-1.2-build24-unsigned.ipa com.yourteam.cardface
 ```
 
 然后用匹配的 profile 签名。Wildcard App ID 也可以；最终生成的 `application-identifier` 必须与最终 Bundle ID 匹配。
@@ -115,7 +115,7 @@ The project default is `com.cardface.studio`. Do not edit the project's `PRODUCT
 Many signing tools use an existing profile/App ID (for example `TEAM.some.app`) that does not match the IPA's default `com.cardface.studio`. The IPA's `CFBundleIdentifier` must be changed to the profile's bundle ID before signing.
 
 ```bash
-./scripts/set-bundle-id.sh CardFace-1.2-build23-unsigned.ipa com.yourteam.cardface
+./scripts/set-bundle-id.sh CardFace-1.2-build24-unsigned.ipa com.yourteam.cardface
 ```
 
 Then sign the resulting IPA with the matching profile. A wildcard App ID also works; the generated `application-identifier` must match the final bundle ID.

@@ -146,6 +146,11 @@ struct ContentView: View {
                     } label: {
                         Label("备份管理", systemImage: "externaldrive")
                     }
+                    NavigationLink {
+                        HistoryView(service: service)
+                    } label: {
+                        Label("更换记录", systemImage: "clock.arrow.circlepath")
+                    }
                 }
 
                 Section {

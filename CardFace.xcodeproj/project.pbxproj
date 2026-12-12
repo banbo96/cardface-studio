@@ -11,6 +11,7 @@
 		205007F468036239B88D89C8 /* CardFaceApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84AF0452B33F2B873B5A692B /* CardFaceApp.swift */; };
 		287E0053F3FBA1A4A8EB5277 /* WalletBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = DD86F5857E9DE2332ED10F46 /* WalletBridge.m */; };
 		4691FD4966CBE59978035FF6 /* CardPhotoCropView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 056C95CF843425010C21EE2C /* CardPhotoCropView.swift */; };
+		53AA9751EA48E0ABD3A7DB43 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A04169B03BB93FE4D910E57 /* HistoryView.swift */; };
 		62D89A608C56AEDEB3CDB340 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E62AF4465FD8782A969ED163 /* Assets.xcassets */; };
 		6A4D46997B251931DE0B0987 /* ImageIO.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 681E408A18663252DE0774CA /* ImageIO.framework */; };
 		A9CEED4995FB8EC13BD208A1 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 013D930943B15C8F50B35219 /* Models.swift */; };
@@ -27,6 +28,7 @@
 		056C95CF843425010C21EE2C /* CardPhotoCropView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardPhotoCropView.swift; sourceTree = "<group>"; };
 		08AE093B40031F3136BFA3D0 /* BackupManagerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupManagerView.swift; sourceTree = "<group>"; };
 		15704BF050C5636DC1EBD78F /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		1A04169B03BB93FE4D910E57 /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
 		1AE7E873D709387ED8B4B4E2 /* CardFace.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = CardFace.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		55E62B1471A6D372FAB9071B /* FileProvider.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = FileProvider.framework; path = System/Library/Frameworks/FileProvider.framework; sourceTree = SDKROOT; };
 		681E408A18663252DE0774CA /* ImageIO.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ImageIO.framework; path = System/Library/Frameworks/ImageIO.framework; sourceTree = SDKROOT; };
@@ -82,6 +84,7 @@
 				84AF0452B33F2B873B5A692B /* CardFaceApp.swift */,
 				056C95CF843425010C21EE2C /* CardPhotoCropView.swift */,
 				15704BF050C5636DC1EBD78F /* ContentView.swift */,
+				1A04169B03BB93FE4D910E57 /* HistoryView.swift */,
 				E14A4568D23D8DECBC3C58C7 /* ImageEngine.swift */,
 				AC199B240BC358A9C2241BEA /* Info.plist */,
 				013D930943B15C8F50B35219 /* Models.swift */,
@@ -179,6 +182,7 @@
 				205007F468036239B88D89C8 /* CardFaceApp.swift in Sources */,
 				4691FD4966CBE59978035FF6 /* CardPhotoCropView.swift in Sources */,
 				DEE5EA15C3DAF9457D4F13C6 /* ContentView.swift in Sources */,
+				53AA9751EA48E0ABD3A7DB43 /* HistoryView.swift in Sources */,
 				E8C38B5047F1CC03683A76E3 /* ImageEngine.swift in Sources */,
 				A9CEED4995FB8EC13BD208A1 /* Models.swift in Sources */,
 				10E12A048074A0BEB552465F /* SignatureIdentity.swift in Sources */,
