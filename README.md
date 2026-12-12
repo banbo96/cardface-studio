@@ -28,12 +28,13 @@ Author: **banbo** · Version **1.4 (Build 8)** · Tested on **iPhone 18 Pro, iOS
 
 - iPhone 18 Pro、iOS 27.2.1 已实测；其他 iOS 版本请自行验证。
 - macOS + Xcode 26.3+ + XcodeGen。
-- 必须使用**自己的 Apple ID** 和匹配的签名 profile：
+- 必须使用与 App 的 Bundle ID **匹配的签名身份**（自己的 Apple ID 开发签名，或 App ID 匹配的 Ad Hoc profile）：
   - **硬性要求：profile 的 App ID 必须与 App 的 bundle ID 一致，或使用 wildcard。** 不匹配时 `application-identifier` 对不上，扫描会失败。
   - 推荐 **Apple Development** 开发签名（`get-task-allow=true`），最稳定。
   - **已实测：匹配的 Ad Hoc 签名（`get-task-allow=false`）在 iOS 27.2.1 上也能扫描**；如果 Ad Hoc 失败，再改用 Apple Development。
   - 独立安装，**不要用 LiveContainer**。
 - 免费 Apple ID 限制：每台设备最多 3 个 App，7 天有效。
+- **没有开发者后台权限、只有购买来的固定 Ad Hoc 证书/profile？** 证书本身不含 App ID，profile 里的 App ID 决定能签哪个 Bundle ID，且不能手改。固定 profile 无法保留原 Bundle ID；可选：让卖家换 wildcard 或匹配你 Bundle ID 的 profile；或用自己的 Apple ID 开发签名（Bundle ID 不变，免费 7 天/3 App）；或改一份 IPA 副本的 Bundle ID 去适配。详见 [SIGNING.md](SIGNING.md)。
 - **默认 Bundle ID 为 `com.cardface.studio`，不需要为了签名去改工程。** 只有签名 profile 的 App ID 与 IPA 的 bundle ID 不一致时，才需要在签名前临时改一份 IPA：
 
   ```bash
@@ -104,7 +105,7 @@ xcodebuild \
 
 - macOS with Xcode 26.3+ and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`)
 - An iPhone with developer mode enabled
-- **Your own Apple ID** with an **Apple Development** signing identity
+- A signing identity whose profile App ID matches the app's bundle ID: your own **Apple Development** identity, or a matching **Ad Hoc** profile
 - A free account works, but is limited to 3 apps per device and 7-day profiles
 
 See [SIGNING.md](SIGNING.md) for the signing rules. In short:
@@ -115,6 +116,7 @@ See [SIGNING.md](SIGNING.md) for the signing rules. In short:
 - Install standalone; do **not** use LiveContainer.
 - **The default bundle ID is `com.cardface.studio`; do not edit it just to match a profile.** Only if your profile's App ID differs, make a temporary copy of the IPA and align its bundle ID:
   `./scripts/set-bundle-id.sh <ipa> <profile-bundle-id>` before signing.
+- **Only have a purchased, fixed Ad Hoc certificate/profile and no developer-portal access?** A certificate does not contain an App ID; the profile does, and it cannot be edited. A fixed profile cannot keep the app's original bundle ID. Ask the seller for a wildcard or matching-App-ID profile, use your own Apple ID development signing (bundle ID unchanged; free = 7 days/3 apps), or change a temporary IPA copy's bundle ID. See [SIGNING.md](SIGNING.md).
 
 ---
 
