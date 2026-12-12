@@ -74,6 +74,15 @@ xcodebuild \
 4. 从多任务强制退出 Wallet，再重新打开查看新卡面；
 5. 需要恢复时，在卡片详情或“备份管理”里还原原始卡面/历史快照。
 
+**卸载与卡面保留**
+
+- CardFace 修改的是 Apple Wallet 的本地卡面缓存（`Library/Passes/Cards/...`），不在 App 沙盒内。
+- 卸载 CardFace 不会立即还原卡面；没有 App 设置的过期时间。
+- 但这不是永久保证：重新添加卡片、Wallet 重新下载卡片资料、iOS 更新/恢复、换机、退出 iCloud、缓存重建等都可能恢复官方卡面。
+- 卸载 App 会删除 App 沙盒内的原始备份和历史快照，之后无法在 App 内一键还原。
+- 建议卸载前先“还原原卡面”，或在“备份管理”导出 `.cardfacebackup` 到“文件”；需要时重装后导入。
+- 卡面修改只影响本地显示，不改变 Secure Element 余额或支付凭证。
+
 **风险与合规**
 
 - 底层使用未修补的 iOS 0-day；Apple 可能在后续系统更新中修复。
@@ -156,6 +165,15 @@ The default bundle identifier is `com.cardface.studio`. For local signing, let X
 5. To revert: open the card or Backup Manager and restore the original/snapshot.
 
 The first apply stores the original artwork. Later applies create snapshots. Test on a low-risk card and restore it afterward.
+
+## Uninstall and card-art retention
+
+- CardFace modifies Wallet's local card-art cache (`Library/Passes/Cards/...`), which lives outside the app sandbox.
+- Uninstalling CardFace does **not** immediately revert the artwork; there is no app-imposed expiry.
+- It is **not permanent**: re-adding the card, Wallet re-downloading card data, an iOS update/restore, changing devices, signing out of iCloud, or rebuilding caches may restore the official artwork.
+- Uninstalling the app **deletes its original backups and snapshots**, so you cannot restore from inside the app afterward.
+- Before uninstalling, restore the original artwork, or export `.cardfacebackup` from Backup Manager to Files and import it after reinstalling.
+- Card-art changes affect local display only; they do not change Secure Element balances or payment credentials.
 
 ---
 
