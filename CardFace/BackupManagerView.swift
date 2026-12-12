@@ -1,6 +1,13 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+private struct PendingMappedRestore: Identifiable {
+    let id = UUID()
+    let entry: BackupEntry
+    let snapshot: String?
+    let card: WalletCard
+}
+
 struct BackupDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.data] }
 
@@ -34,6 +41,7 @@ struct BackupManagerView: View {
     @State private var totalBackupBytes: Int64 = 0
     @State private var confirmPruneKeep3 = false
     @State private var confirmPruneAll = false
+    @State private var pendingMappedRestore: PendingMappedRestore?
 
     var body: some View {
         List {
@@ -170,6 +178,25 @@ struct BackupManagerView: View {
         } message: {
             Text("会删除所有历史快照，只保留每张卡的原始备份。此操作无法撤销。")
         }
+        .confirmationDialog(
+            "确认还原到这张卡？",
+            isPresented: Binding(
+                get: { pendingMappedRestore != nil },
+                set: { if !$0 { pendingMappedRestore = nil } }
+            )
+        ) {
+            Button("确认还原", role: .destructive) {
+                guard let pending = pendingMappedRestore else { return }
+                pendingMappedRestore = nil
+                restoreBackup(pending.entry, snapshot: pending.snapshot, to: pending.card)
+            }
+            Button("取消", role: .cancel) { pendingMappedRestore = nil }
+        } message: {
+            if let pending = pendingMappedRestore {
+                let source = pending.snapshot.map { "快照 \($0)" } ?? "原始备份"
+                Text("将把「\(pending.entry.name)」的\(source)还原到「\(pending.card.name)」，覆盖当前卡面。还原前会自动保存当前卡面。")
+            }
+        }
         .alert(item: $alert) { item in
             Alert(title: Text(item.title), message: Text(item.message), dismissButton: .default(Text("好")))
         }
@@ -213,7 +240,9 @@ struct BackupManagerView: View {
                     Menu {
                         ForEach(service.cards.filter { !$0.isDynamicCard }) { card in
                             Button(card.name) {
-                                restoreBackup(entry, snapshot: nil, to: card)
+                                pendingMappedRestore = PendingMappedRestore(
+                                    entry: entry, snapshot: nil, card: card
+                                )
                             }
                         }
                     } label: {
@@ -247,7 +276,9 @@ struct BackupManagerView: View {
                                 Menu {
                                     ForEach(service.cards.filter { !$0.isDynamicCard }) { card in
                                         Button(card.name) {
-                                            restoreBackup(entry, snapshot: version.id, to: card)
+                                            pendingMappedRestore = PendingMappedRestore(
+                                                entry: entry, snapshot: version.id, card: card
+                                            )
                                         }
                                     }
                                 } label: {
