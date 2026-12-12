@@ -10,8 +10,9 @@ struct ContentView: View {
     @State private var showSignatureAlert = false
     @State private var signatureAlertShown = false
 
-    private var bankCards: [WalletCard] { service.cards.filter { !$0.isTransit } }
-    private var transitCards: [WalletCard] { service.cards.filter { $0.isTransit } }
+    private var bankCards: [WalletCard] { service.cards.filter { $0.isModifiable && !$0.isTransit } }
+    private var transitCards: [WalletCard] { service.cards.filter { $0.isModifiable && $0.isTransit } }
+    private var modifiableCards: [WalletCard] { service.cards.filter(\.isModifiable) }
 
     var body: some View {
         NavigationStack {
@@ -67,10 +68,10 @@ struct ContentView: View {
                     }
                 }
 
-                if service.cards.isEmpty && !service.isScanning {
+                if modifiableCards.isEmpty && !service.isScanning {
                     Section {
                         ContentUnavailableView(
-                            "还没有卡片",
+                            "还没有可更换的卡片",
                             systemImage: "creditcard",
                             description: Text("确认 Wallet 里已有银行卡或交通卡，然后点右上角刷新。")
                         )

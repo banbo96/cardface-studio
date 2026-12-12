@@ -25,7 +25,7 @@ struct BatchApplyView: View {
     @State private var results: [BatchApplyResult] = []
 
     private var selectableCards: [WalletCard] {
-        service.cards.filter { !$0.isDynamicCard }
+        service.cards.filter { $0.isModifiable && !$0.isDynamicCard }
     }
     private var bankCards: [WalletCard] { selectableCards.filter { !$0.isTransit } }
     private var transitCards: [WalletCard] { selectableCards.filter { $0.isTransit } }

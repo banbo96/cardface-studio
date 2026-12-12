@@ -9,6 +9,7 @@ struct WalletCard: Identifiable, Equatable {
     let hasCache: Bool
     var hasBackup: Bool
     let backupCount: Int
+    let isModifiable: Bool
     var artState: String
     var lastModified: Date?
 
@@ -21,6 +22,7 @@ struct WalletCard: Identifiable, Equatable {
         self.hasCache = dict.bool("hasCache")
         self.hasBackup = dict.bool("hasBackup")
         self.backupCount = dict["backupCount"] as? Int ?? 0
+        self.isModifiable = dict["isModifiable"] == nil ? true : dict.bool("isModifiable")
         let state = dict.str("artState")
         self.artState = state.isEmpty ? (self.hasBackup ? "modified" : "unknown") : state
         let stamp = (dict["lastModified"] as? NSNumber)?.doubleValue ?? 0

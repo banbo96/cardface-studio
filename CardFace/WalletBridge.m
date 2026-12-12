@@ -2372,7 +2372,6 @@ NSDictionary *hd_wallet_list_cards(void) {
         BOOL hasCombined = [art containsObject:@"cardBackgroundCombined@2x.png"] ||
                            [art containsObject:@"cardBackgroundCombined@3x.png"] ||
                            [art containsObject:@"cardBackgroundCombined.pdf"];
-        if (!hasCombined) continue;
         [art sortUsingSelector:@selector(localizedStandardCompare:)];
 
         NSString *cachePath = [[WalletCardsRoot() stringByAppendingPathComponent:cardID]
@@ -2411,6 +2410,7 @@ NSDictionary *hd_wallet_list_cards(void) {
             @"organization": meta[@"organizationName"] ?: @"",
             @"passTypeIdentifier": meta[@"passTypeIdentifier"] ?: @"",
             @"artFiles": art,
+            @"isModifiable": @(hasCombined),
             @"hasCache": @([hd_status(cachePath)[@"isDir"] boolValue]),
             @"hasBackup": backup[@"hasBackup"] ?: @NO,
             @"backupCount": @([(NSArray *)backup[@"files"] count]),

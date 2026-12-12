@@ -1,8 +1,8 @@
-# CardFace Studio 1.2（Build 13）
+# CardFace Studio 1.2（Build 14）
 
 一个在本人设备上自定义 Apple Wallet 银行卡/交通卡卡面的 iOS App。通过公开的 hotd0g 沙盒逃逸修改 Wallet 本地卡面缓存；不联网、不上传数据。
 
-## 本次更新（Build 13）
+## 本次更新（Build 14）
 
 - 快照治理：原始备份永久保留，历史快照只保留最近 3 份；增加备份总占用显示、清理入口和磁盘空间预检。
 - 还原保护：还原原图/快照前先保存当前卡面，支持“撤销还原”。
@@ -14,14 +14,15 @@
 - 修复“查看最终效果”首次打开空白：改为把渲染图作为 sheet 数据传入。
 - 备份目录写入卡名元数据，备份列表优先显示卡名，不再优先显示内部 ID。
 - 批量应用改为逐卡选图：勾选几张卡，就为每张卡分别选择图片（相册或文件 App）。
-- 修复“未知卡片”备份无法还原：备份目录名不等于原始卡 ID，无法自动匹配时，改为让用户选择这张备份对应的现有卡片，再把备份写入该卡。
+- 修复“未知卡片”备份：扫描现在返回 Wallet 中所有卡（主列表只展示可更换的卡），备份用 SafeToken 与全部卡 ID 自动匹配，不再依赖主列表或手动猜卡片。
+- 保留“选择对应卡片还原”作为卡 ID 确实变化时的兜底。
 - 打开备份管理时如果卡片列表为空，会自动重新扫描；右上角菜单也可手动“重新扫描卡片”。
 - 保留 Build 9 的签名自检修正：匹配的 Ad Hoc 只显示橙色提醒，Bundle ID/App ID 不匹配才红色拦截。
 
 ## 发布资产
 
-- `CardFace-1.2-build13-unsigned.ipa`：**未签名 IPA**
-- `CardFace-1.2-build13-unsigned.ipa.sha256`：SHA-256 校验
+- `CardFace-1.2-build14-unsigned.ipa`：**未签名 IPA**
+- `CardFace-1.2-build14-unsigned.ipa.sha256`：SHA-256 校验
 - `simulator-smoke.png`：CI 模拟器启动冒烟截图
 
 > **重要：未签名 IPA 不能直接安装运行。** GitHub Actions Runner 没有你的证书/profile。请使用你自己的 Apple ID 重签后再安装；不要把签名 IPA/描述文件公开。

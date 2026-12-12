@@ -130,13 +130,15 @@ final class WalletService: ObservableObject {
                 }
                 if ok {
                     self.cards = parsed
-                    self.status = parsed.isEmpty
+                    let modifiable = parsed.filter(\.isModifiable).count
+                    self.status = modifiable == 0
                         ? "未发现可换卡面的银行卡/交通卡"
-                        : "已发现 \(parsed.count) 张可换卡面的卡 · \(String(format: "%.1f", elapsed))s"
+                        : "已发现 \(modifiable) 张可换卡面的卡 · \(String(format: "%.1f", elapsed))s"
                     if ProcessInfo.processInfo.environment["CARDFACE_DEBUG"] == "1" {
                         let summary: [String: Any] = [
                             "ok": true,
-                            "count": parsed.count,
+                            "count": modifiable,
+                            "allCount": parsed.count,
                             "elapsed": elapsed,
                             "retried": retried,
                             "cards": parsed.map {
@@ -144,6 +146,7 @@ final class WalletService: ObservableObject {
                                     "name": $0.name,
                                     "organization": $0.organization,
                                     "transit": $0.isTransit,
+                                    "modifiable": $0.isModifiable,
                                     "hasBackup": $0.hasBackup,
                                     "has3x": $0.has3x,
                                     "hasPDF": $0.hasPDF
