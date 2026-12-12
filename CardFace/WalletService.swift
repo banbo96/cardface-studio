@@ -19,6 +19,7 @@ final class WalletService: ObservableObject {
     private let backupThumbnailCache = NSCache<NSString, UIImage>()
     private let thumbnailDirectory: URL
     private var scanContinuation: CheckedContinuation<Void, Never>?
+    private var cleanedTempCount = 0
     private static var loggerInstalled = false
 
     init() {
@@ -42,6 +43,10 @@ final class WalletService: ObservableObject {
             }
         }
         loadHistory()
+        cleanedTempCount = cleanupTemporaryFiles()
+        if cleanedTempCount > 0 {
+            log.append("启动清理：移除 \(cleanedTempCount) 个残留临时项。")
+        }
     }
 
     func recentLog(_ count: Int = 8) -> String {
@@ -77,6 +82,62 @@ final class WalletService: ObservableObject {
 
     private var historyURL: URL {
         walletBackupDirectory.appendingPathComponent("history.json")
+    }
+
+    private func cleanupTemporaryFiles() -> Int {
+        let fm = FileManager.default
+        guard let cards = try? fm.contentsOfDirectory(
+            at: walletBackupDirectory,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: []
+        ) else { return 0 }
+
+        var removed = 0
+        for cardDir in cards {
+            guard (try? cardDir.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
+                continue
+            }
+            if cardDir.lastPathComponent.hasPrefix(".import-") {
+                try? fm.removeItem(at: cardDir)
+                removed += 1
+                continue
+            }
+
+            let snapshots = cardDir.appendingPathComponent("snapshots", isDirectory: true)
+            let snapshotDirs = (try? fm.contentsOfDirectory(
+                at: snapshots, includingPropertiesForKeys: [.isDirectoryKey], options: []
+            )) ?? []
+            for snapshot in snapshotDirs {
+                guard (try? snapshot.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
+                    continue
+                }
+                let files = (try? fm.contentsOfDirectory(
+                    at: snapshot, includingPropertiesForKeys: nil, options: []
+                )) ?? []
+                for file in files where file.lastPathComponent.hasSuffix(".hotd0g.tmp")
+                    || file.lastPathComponent.hasSuffix(".hotd0g.rb") {
+                    try? fm.removeItem(at: file)
+                    removed += 1
+                }
+                let art = ((try? fm.contentsOfDirectory(
+                    at: snapshot, includingPropertiesForKeys: nil, options: []
+                )) ?? []).filter { isArtName($0.lastPathComponent) }
+                if art.isEmpty {
+                    try? fm.removeItem(at: snapshot)
+                    removed += 1
+                }
+            }
+
+            let files = (try? fm.contentsOfDirectory(
+                at: cardDir, includingPropertiesForKeys: nil, options: []
+            )) ?? []
+            for file in files where file.lastPathComponent.hasSuffix(".hotd0g.tmp")
+                || file.lastPathComponent.hasSuffix(".hotd0g.rb") {
+                try? fm.removeItem(at: file)
+                removed += 1
+            }
+        }
+        return removed
     }
 
     private func loadHistory() {
@@ -178,6 +239,14 @@ final class WalletService: ObservableObject {
                 ? "写入/读取/删除探针成功"
                 : "失败（\(probeStage.isEmpty ? "未知阶段" : probeStage)）"
                     + (probeErrors.isEmpty ? "" : "：\(probeErrors.prefix(2).joined(separator: "；"))")
+        ))
+
+        items.append(HealthCheckItem(
+            title: "临时文件",
+            status: .ok,
+            detail: cleanedTempCount == 0
+                ? "无残留临时文件"
+                : "启动时清理了 \(cleanedTempCount) 个残留项"
         ))
 
         items.append(HealthCheckItem(
