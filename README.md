@@ -21,7 +21,7 @@ Author: **banbo** · Version **1.4 (Build 6)** · Tested on **iPhone 18 Pro, iOS
 - 可还原原始卡面或任意快照，也可一键还原全部原始卡面；
 - 备份管理：查看备份大小/时间，导出/导入 `.cardfacebackup`，删除备份或快照；
 - 批量应用：多选卡片，用同一张图一次写入；
-- 尺寸自适应：读取每张卡现有 @2x/@3x 卡面的实际尺寸，按原尺寸输出；
+- 尺寸自适应：读取每张卡现有 `@2x`/`@3x` 卡面的实际尺寸，按原尺寸输出；
 - 启动签名自检：签名身份不匹配或不是开发签名时，首页红色提示。
 
 **环境与签名**
@@ -87,7 +87,7 @@ xcodebuild \
 - Restore the original or any snapshot; restore all originals.
 - Backup manager: list, export/import a `.cardfacebackup` archive, delete backups/snapshots.
 - Batch apply: select multiple cards and apply one image to all of them.
-- Size adaptation: read the card's existing @2x/@3x sizes and render at those dimensions.
+- Size adaptation: read the card's existing `@2x`/`@3x` sizes and render at those dimensions.
 - Signature preflight: warn when the app is not Apple-Development-signed or the App ID does not match the bundle ID.
 - No network access; backups stay in the app sandbox.
 
