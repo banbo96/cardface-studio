@@ -260,6 +260,8 @@ struct CardRow: View {
     let card: WalletCard
     @ObservedObject var service: WalletService
     @State private var image: UIImage?
+    @State private var alert: AlertItem?
+    @State private var isRestoring = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -295,6 +297,64 @@ struct CardRow: View {
         }
         .task(id: service.thumbnailRevision) {
             image = await service.thumbnail(cardID: card.id)
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(role: .destructive) {
+                confirmRestore()
+            } label: {
+                Label("还原", systemImage: "arrow.uturn.backward")
+            }
+            .disabled(!card.hasBackup || isRestoring)
+        }
+        .contextMenu {
+            Button {
+                confirmRestore()
+            } label: {
+                Label("还原原卡面", systemImage: "arrow.uturn.backward")
+            }
+            .disabled(!card.hasBackup || isRestoring)
+        }
+        .alert(item: $alert) { item in
+            if let action = item.action, let actionTitle = item.actionTitle {
+                return Alert(
+                    title: Text(item.title),
+                    message: Text(item.message),
+                    primaryButton: item.destructive
+                        ? .destructive(Text(actionTitle), action: action)
+                        : .default(Text(actionTitle), action: action),
+                    secondaryButton: .cancel(Text("取消"))
+                )
+            }
+            return Alert(title: Text(item.title), message: Text(item.message),
+                         dismissButton: .default(Text("好")))
+        }
+    }
+
+    private func confirmRestore() {
+        guard card.hasBackup else {
+            alert = AlertItem(title: "没有备份", message: "这张卡还没有原始备份，先在详情页应用一次卡面。")
+            return
+        }
+        alert = AlertItem(
+            title: "还原原卡面？",
+            message: "将把「\(card.name)」的原始备份写入当前卡面，覆盖当前显示。还原前会自动保存当前卡面。",
+            actionTitle: "确认还原",
+            destructive: true,
+            action: { restore() }
+        )
+    }
+
+    private func restore() {
+        isRestoring = true
+        Task {
+            let outcome = await service.restore(cardID: card.id)
+            isRestoring = false
+            alert = AlertItem(
+                title: outcome.ok ? "已还原" : "还原失败",
+                message: outcome.ok
+                    ? outcome.message + "。请强制退出 Wallet 后重新打开。"
+                    : outcome.message
+            )
         }
     }
 }
