@@ -17,6 +17,7 @@
 		A9CEED4995FB8EC13BD208A1 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 013D930943B15C8F50B35219 /* Models.swift */; };
 		CD1B45AE75104279E55F252C /* FileProvider.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 55E62B1471A6D372FAB9071B /* FileProvider.framework */; };
 		D099748AD1A64B51796E817A /* WalletService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE98D6E378C864E85F5DC4F0 /* WalletService.swift */; };
+		D8B33A95590A040DE6C09DF8 /* RepairGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C34921BA61B373E3BE262281 /* RepairGuideView.swift */; };
 		DB6E5C66E66428D9230CB3E7 /* BatchApplyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D17E1FC5C988116AE5675E2 /* BatchApplyView.swift */; };
 		DEE5EA15C3DAF9457D4F13C6 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15704BF050C5636DC1EBD78F /* ContentView.swift */; };
 		E8C38B5047F1CC03683A76E3 /* ImageEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = E14A4568D23D8DECBC3C58C7 /* ImageEngine.swift */; };
@@ -37,6 +38,7 @@
 		A4CD65B2FCBB59C3F80A6E87 /* WalletBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WalletBridge.h; sourceTree = "<group>"; };
 		AC199B240BC358A9C2241BEA /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		BE98D6E378C864E85F5DC4F0 /* WalletService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletService.swift; sourceTree = "<group>"; };
+		C34921BA61B373E3BE262281 /* RepairGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepairGuideView.swift; sourceTree = "<group>"; };
 		CDF44DBDC318232624AACA58 /* Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Bridging-Header.h"; sourceTree = "<group>"; };
 		DD86F5857E9DE2332ED10F46 /* WalletBridge.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = WalletBridge.m; sourceTree = "<group>"; };
 		E14A4568D23D8DECBC3C58C7 /* ImageEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageEngine.swift; sourceTree = "<group>"; };
@@ -88,6 +90,7 @@
 				E14A4568D23D8DECBC3C58C7 /* ImageEngine.swift */,
 				AC199B240BC358A9C2241BEA /* Info.plist */,
 				013D930943B15C8F50B35219 /* Models.swift */,
+				C34921BA61B373E3BE262281 /* RepairGuideView.swift */,
 				E862E5A73232A15DA779FBC0 /* SignatureIdentity.swift */,
 				A4CD65B2FCBB59C3F80A6E87 /* WalletBridge.h */,
 				DD86F5857E9DE2332ED10F46 /* WalletBridge.m */,
@@ -185,6 +188,7 @@
 				53AA9751EA48E0ABD3A7DB43 /* HistoryView.swift in Sources */,
 				E8C38B5047F1CC03683A76E3 /* ImageEngine.swift in Sources */,
 				A9CEED4995FB8EC13BD208A1 /* Models.swift in Sources */,
+				D8B33A95590A040DE6C09DF8 /* RepairGuideView.swift in Sources */,
 				10E12A048074A0BEB552465F /* SignatureIdentity.swift in Sources */,
 				287E0053F3FBA1A4A8EB5277 /* WalletBridge.m in Sources */,
 				D099748AD1A64B51796E817A /* WalletService.swift in Sources */,
