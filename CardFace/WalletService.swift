@@ -293,28 +293,28 @@ final class WalletService: ObservableObject {
         return ApplyOutcome(ok: false, message: message, snapshot: nil)
     }
 
-    func applyBatch(cards: [WalletCard], image: UIImage,
+    func applyBatch(items: [(card: WalletCard, image: UIImage)],
                     progress: @MainActor (Int, Int) -> Void) async
         -> (results: [BatchApplyResult], rolledBack: Bool, cancelled: Bool) {
         var results: [BatchApplyResult] = []
         var successes: [(WalletCard, ApplyOutcome)] = []
         var cancelled = false
 
-        for (index, card) in cards.enumerated() {
+        for (index, item) in items.enumerated() {
             if Task.isCancelled {
                 cancelled = true
                 break
             }
-            progress(index, cards.count)
-            let outcome = await apply(cardID: card.id, image: image)
+            progress(index, items.count)
+            let outcome = await apply(cardID: item.card.id, image: item.image)
             if outcome.ok {
-                successes.append((card, outcome))
+                successes.append((item.card, outcome))
                 results.append(BatchApplyResult(
-                    cardID: card.id, name: card.name, ok: true, message: outcome.message
+                    cardID: item.card.id, name: item.card.name, ok: true, message: outcome.message
                 ))
             } else {
                 results.append(BatchApplyResult(
-                    cardID: card.id, name: card.name, ok: false, message: outcome.message
+                    cardID: item.card.id, name: item.card.name, ok: false, message: outcome.message
                 ))
                 break
             }
@@ -346,7 +346,7 @@ final class WalletService: ObservableObject {
             rolledBack = rollbackOK
         }
 
-        progress(cards.count, cards.count)
+        progress(items.count, items.count)
         return (results, rolledBack, cancelled)
     }
 
@@ -396,6 +396,12 @@ final class WalletService: ObservableObject {
             .replacingOccurrences(of: "=", with: "_")
     }
 
+    private func isArtName(_ name: String) -> Bool {
+        ["cardBackgroundCombined", "background", "diffuse", "strip"].contains {
+            name.hasPrefix($0)
+        }
+    }
+
     func loadBackups() -> [BackupEntry] {
         let fm = FileManager.default
         guard let dirs = try? fm.contentsOfDirectory(
@@ -418,6 +424,7 @@ final class WalletService: ObservableObject {
             var count = 0
             var total = 0
             for file in files {
+                guard isArtName(file.lastPathComponent) else { continue }
                 let fv = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
                 guard fv?.isRegularFile == true else { continue }
                 count += 1
@@ -425,11 +432,28 @@ final class WalletService: ObservableObject {
             }
             guard count > 0 else { continue }
 
+            let metaURL = dir.appendingPathComponent("cardface-meta.json")
+            let meta: [String: Any]? = {
+                guard let data = try? Data(contentsOf: metaURL),
+                      let obj = try? JSONSerialization.jsonObject(with: data),
+                      let dict = obj as? [String: Any] else { return nil }
+                return dict
+            }()
             let card = cards.first { safeToken($0.id) == safeID }
+            let metaCardID = meta?["cardID"] as? String
+            let cardID = card?.id ?? metaCardID
+            let metaName = meta?["name"] as? String
+            let displayName = card?.name ?? metaName
+                ?? "未知卡片 · \(safeID.prefix(8))…"
+
+            if let card, meta == nil {
+                writeBackupMetadata(card: card, safeID: safeID)
+            }
+
             entries.append(BackupEntry(
                 id: safeID,
-                cardID: card?.id,
-                name: card?.name ?? safeID,
+                cardID: cardID,
+                name: displayName,
                 fileCount: count,
                 totalSize: total,
                 modified: values?.contentModificationDate,
@@ -437,6 +461,18 @@ final class WalletService: ObservableObject {
             ))
         }
         return entries.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private func writeBackupMetadata(card: WalletCard, safeID: String) {
+        let dir = walletBackupDirectory.appendingPathComponent(safeID, isDirectory: true)
+        let payload: [String: Any] = [
+            "cardID": card.id,
+            "name": card.name,
+            "organization": card.organization,
+            "updatedAt": Date().timeIntervalSince1970
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload) else { return }
+        try? data.write(to: dir.appendingPathComponent("cardface-meta.json"), options: .atomic)
     }
 
     private func loadVersions(_ cardDir: URL) -> [BackupVersion] {

@@ -6,9 +6,15 @@ struct BatchApplyView: View {
     @ObservedObject var service: WalletService
 
     @State private var selected: Set<String> = []
+    @State private var images: [String: UIImage] = [:]
     @State private var photoItem: PhotosPickerItem?
-    @State private var selectedImage: UIImage?
+    @State private var showPhotoPicker = false
+    @State private var showFileImporter = false
+    @State private var pickingCardID: String?
+    @State private var cropCardID: String?
     @State private var cropSource: UIImage?
+    @State private var cropAspect: CGFloat = 1536.0 / 969.0
+    @State private var cropTargetSize = CGSize(width: 1536, height: 969)
     @State private var showCrop = false
     @State private var isWorking = false
     @State private var alert: AlertItem?
@@ -17,15 +23,18 @@ struct BatchApplyView: View {
     @State private var progressTotal = 0
     @State private var batchTask: Task<Void, Never>?
     @State private var results: [BatchApplyResult] = []
-    @State private var didRollBack = false
-    @State private var cropAspect: CGFloat = 1536.0 / 969.0
-    @State private var showFileImporter = false
 
     private var selectableCards: [WalletCard] {
         service.cards.filter { !$0.isDynamicCard }
     }
     private var bankCards: [WalletCard] { selectableCards.filter { !$0.isTransit } }
     private var transitCards: [WalletCard] { selectableCards.filter { $0.isTransit } }
+    private var selectedCards: [WalletCard] {
+        service.cards.filter { selected.contains($0.id) }
+    }
+    private var missingImageCount: Int {
+        selected.filter { images[$0] == nil }.count
+    }
     private var allSelected: Bool {
         !selectableCards.isEmpty && selectableCards.allSatisfy { selected.contains($0.id) }
     }
@@ -39,12 +48,16 @@ struct BatchApplyView: View {
                     Button(allSelected ? "全不选" : "全选") {
                         if allSelected {
                             selected.removeAll()
+                            images.removeAll()
                         } else {
                             selected = Set(selectableCards.map { $0.id })
                         }
                     }
                     .disabled(isWorking)
                 }
+                Text("为每张已选卡单独选择一张图片；未选图片的卡不会写入。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
 
             if !bankCards.isEmpty {
@@ -73,41 +86,6 @@ struct BatchApplyView: View {
                 }
             }
 
-            Section("图片") {
-                PhotosPicker(selection: $photoItem, matching: .images) {
-                    Label("从相册选择图片", systemImage: "photo.on.rectangle")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(Color.accentColor.opacity(0.12))
-                        .foregroundStyle(Color.accentColor)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                }
-                .disabled(isWorking)
-
-                Button {
-                    showFileImporter = true
-                } label: {
-                    Label("从文件 App 选择", systemImage: "folder")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(Color.secondary.opacity(0.10))
-                        .foregroundStyle(.primary)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                }
-                .disabled(isWorking)
-
-                if let selectedImage {
-                    Color.clear
-                        .aspectRatio(1536.0 / 969.0, contentMode: .fit)
-                        .overlay {
-                            Image(uiImage: selectedImage)
-                                .resizable()
-                                .scaledToFill()
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
-                }
-            }
-
             Section {
                 Button {
                     confirmApply = true
@@ -117,7 +95,13 @@ struct BatchApplyView: View {
                         .padding(.vertical, 12)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(selected.isEmpty || selectedImage == nil || isWorking)
+                .disabled(selected.isEmpty || missingImageCount > 0 || isWorking)
+
+                if !selected.isEmpty && missingImageCount > 0 {
+                    Text("还需为 \(missingImageCount) 张卡选择图片")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
 
                 if isWorking {
                     VStack(alignment: .leading, spacing: 6) {
@@ -153,18 +137,24 @@ struct BatchApplyView: View {
                     }
                 }
 
-                Text("每张卡会先备份当前卡面；任一张失败会自动回滚本次已成功的卡。完成后需要强制退出 Wallet 再重新打开。")
+                Text("每张卡使用各自选择的图片；每张卡会先备份当前卡面，任一张失败会自动回滚本次已成功的卡。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
         }
         .navigationTitle("批量应用")
         .navigationBarTitleDisplayMode(.inline)
+        .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
         .onChange(of: photoItem) { _, item in loadPhoto(item) }
         .sheet(isPresented: $showCrop) {
             if let cropSource {
                 CardPhotoCropView(image: cropSource, aspect: cropAspect) { cropped in
-                    selectedImage = cropped
+                    if let cropCardID {
+                        images[cropCardID] = ImageEngine.resizedImage(cropped,
+                                                                      size: cropTargetSize)
+                    }
+                    cropCardID = nil
+                    photoItem = nil
                 }
             }
         }
@@ -182,7 +172,7 @@ struct BatchApplyView: View {
             Button("备份并应用") { runBatch() }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("将向选中的每张卡写入同一张卡面图。每张卡会先备份当前卡面；任一张失败会自动回滚本次已成功的卡。")
+            Text("每张卡会使用各自选择的图片，并先备份当前卡面；任一张失败会自动回滚本次已成功的卡。")
         }
         .alert(item: $alert) { item in
             Alert(title: Text(item.title), message: Text(item.message), dismissButton: .default(Text("好")))
@@ -192,38 +182,90 @@ struct BatchApplyView: View {
 
     @ViewBuilder
     private func selectionRow(_ card: WalletCard) -> some View {
-        Button {
-            if selected.contains(card.id) {
-                selected.remove(card.id)
-            } else {
-                selected.insert(card.id)
-            }
-        } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(card.name).font(.subheadline.weight(.semibold))
-                    Text(card.organization)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    HStack(spacing: 6) {
-                        Badge(text: card.isTransit ? "交通卡" : "银行卡",
-                              color: card.isTransit ? .green : .blue)
-                        if card.hasBackup { Badge(text: "已备份", color: .orange) }
-                    }
-                }
-                Spacer()
-                Image(systemName: selected.contains(card.id)
-                      ? "checkmark.circle.fill" : "circle")
+        HStack(spacing: 10) {
+            Button {
+                toggle(card.id)
+            } label: {
+                Image(systemName: selected.contains(card.id) ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
                     .foregroundStyle(selected.contains(card.id) ? Color.accentColor : Color.secondary)
             }
+            .buttonStyle(.plain)
+            .disabled(isWorking)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(card.name).font(.subheadline.weight(.semibold))
+                Text(card.organization)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    Badge(text: card.isTransit ? "交通卡" : "银行卡",
+                          color: card.isTransit ? .green : .blue)
+                    if card.isModified { Badge(text: "已更换", color: .orange) }
+                }
+            }
+
+            Spacer(minLength: 4)
+
+            if selected.contains(card.id) {
+                if let image = images[card.id] {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 66, height: 42)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    Menu {
+                        imageMenu(card)
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .font(.title3)
+                    }
+                    .disabled(isWorking)
+                } else {
+                    Menu {
+                        imageMenu(card)
+                    } label: {
+                        Label("选择图片", systemImage: "photo.badge.plus")
+                            .font(.caption)
+                    }
+                    .disabled(isWorking)
+                }
+            }
         }
-        .buttonStyle(.plain)
-        .disabled(isWorking)
+        .padding(.vertical, 2)
+    }
+
+    @ViewBuilder
+    private func imageMenu(_ card: WalletCard) -> some View {
+        Button("从相册选择") { beginPicking(card.id, photos: true) }
+        Button("从文件 App 选择") { beginPicking(card.id, photos: false) }
+        if images[card.id] != nil {
+            Button("移除图片", role: .destructive) {
+                images.removeValue(forKey: card.id)
+            }
+        }
+    }
+
+    private func toggle(_ cardID: String) {
+        if selected.contains(cardID) {
+            selected.remove(cardID)
+            images.removeValue(forKey: cardID)
+        } else {
+            selected.insert(cardID)
+        }
+    }
+
+    private func beginPicking(_ cardID: String, photos: Bool) {
+        pickingCardID = cardID
+        if photos {
+            showPhotoPicker = true
+        } else {
+            showFileImporter = true
+        }
     }
 
     private func loadPhoto(_ item: PhotosPickerItem?) {
-        guard let item else { return }
+        guard let item, let cardID = pickingCardID else { return }
         isWorking = true
         Task {
             defer { isWorking = false }
@@ -231,14 +273,15 @@ struct BatchApplyView: View {
                 alert = AlertItem(title: "无法读取图片", message: "请换一张图片，或先把图片下载到相册。")
                 return
             }
-            await presentCrop(with: data)
+            photoItem = nil
+            await presentCrop(with: data, cardID: cardID)
         }
     }
 
     private func handleFileImport(_ result: Result<[URL], Error>) {
         switch result {
         case .success(let urls):
-            guard let url = urls.first else { return }
+            guard let url = urls.first, let cardID = pickingCardID else { return }
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             guard let data = try? Data(contentsOf: url) else {
@@ -248,42 +291,45 @@ struct BatchApplyView: View {
             isWorking = true
             Task {
                 defer { isWorking = false }
-                await presentCrop(with: data)
+                await presentCrop(with: data, cardID: cardID)
             }
         case .failure(let error):
             alert = AlertItem(title: "无法读取文件", message: error.localizedDescription)
         }
     }
 
-    private func presentCrop(with data: Data) async {
+    private func presentCrop(with data: Data, cardID: String) async {
         guard let image = ImageEngine.safeImageFromData(data, maxDimension: 2560) else {
             alert = AlertItem(title: "无法读取图片", message: "请换一张图片，或先把图片下载到相册。")
             return
         }
-        if let first = service.cards.first(where: { selected.contains($0.id) }) {
-            let sizes = await service.artSizes(cardID: first.id)
-            cropAspect = sizes.threeX.width / max(sizes.threeX.height, 1)
-        }
+        let sizes = await service.artSizes(cardID: cardID)
+        cropTargetSize = sizes.threeX
+        cropAspect = sizes.threeX.width / max(sizes.threeX.height, 1)
+        cropCardID = cardID
         cropSource = image
         showCrop = true
     }
 
     private func runBatch() {
-        guard !selected.isEmpty, let image = selectedImage else { return }
-        let cards = service.cards.filter { selected.contains($0.id) }
-        guard !cards.isEmpty else { return }
+        let items: [(card: WalletCard, image: UIImage)] = selectedCards.compactMap { card in
+            guard let image = images[card.id] else { return nil }
+            return (card: card, image: image)
+        }
+        guard !items.isEmpty, items.count == selectedCards.count else {
+            alert = AlertItem(title: "还缺少图片", message: "请先为每张已选卡选择图片。")
+            return
+        }
         progressDone = 0
-        progressTotal = cards.count
+        progressTotal = items.count
         results = []
-        didRollBack = false
         isWorking = true
         batchTask = Task {
-            let outcome = await service.applyBatch(cards: cards, image: image) { done, total in
+            let outcome = await service.applyBatch(items: items) { done, total in
                 progressDone = done
                 progressTotal = total
             }
             results = outcome.results
-            didRollBack = outcome.rolledBack
             isWorking = false
             batchTask = nil
 
@@ -297,7 +343,7 @@ struct BatchApplyView: View {
             } else if outcome.results.allSatisfy({ $0.ok }) && !outcome.rolledBack {
                 alert = AlertItem(
                     title: "已应用",
-                    message: "\(outcome.results.count) 张卡已写入新卡面。请强制退出 Wallet 后重新打开。"
+                    message: "\(outcome.results.count) 张卡已写入各自选择的卡面。请强制退出 Wallet 后重新打开。"
                 )
             } else {
                 let failures = outcome.results.filter { !$0.ok }

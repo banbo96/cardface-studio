@@ -1778,6 +1778,21 @@ NSDictionary *hd_wallet_flash_card(NSString *cardID, NSData *png2x, NSData *png3
     [[NSFileManager defaultManager] createDirectoryAtPath:backupDir
                               withIntermediateDirectories:YES attributes:nil error:NULL];
 
+    // Keep the display name with the backup so the backup list still has a
+    // readable label when the card is temporarily absent from Wallet.
+    NSDictionary *passMeta = ReconPassMetadata(pkpass);
+    NSDictionary *metaOut = @{
+        @"cardID": cardID,
+        @"name": passMeta[@"description"] ?: cardID,
+        @"organization": passMeta[@"organizationName"] ?: @"",
+        @"updatedAt": @([[NSDate date] timeIntervalSince1970]),
+    };
+    NSData *metaData = [NSJSONSerialization dataWithJSONObject:metaOut options:0 error:NULL];
+    if (metaData.length) {
+        [metaData writeToFile:[backupDir stringByAppendingPathComponent:@"cardface-meta.json"]
+                   atomically:YES];
+    }
+
     // 1. Preserve the first/original backup across repeated applies.
     //    Only fill in variants that were never backed up; never overwrite an existing
     //    backup with the already-modified current art.

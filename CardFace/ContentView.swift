@@ -263,6 +263,11 @@ struct Badge: View {
     }
 }
 
+struct PreviewImage: Identifiable {
+    let id = UUID()
+    let image: UIImage
+}
+
 struct CardDetailView: View {
     let card: WalletCard
     @ObservedObject var service: WalletService
@@ -283,8 +288,7 @@ struct CardDetailView: View {
     @State private var artSizeText = "读取中…"
     @State private var showFileImporter = false
     @State private var targetSize = CGSize(width: 1536, height: 969)
-    @State private var finalPreview: UIImage?
-    @State private var showFinalPreview = false
+    @State private var previewItem: PreviewImage?
 
     private var hasBackup: Bool { backupKnown ?? card.hasBackup }
     private var displayedArtState: String { artStateNow ?? card.artState }
@@ -343,16 +347,14 @@ struct CardDetailView: View {
         ) { result in
             handleFileImport(result)
         }
-        .sheet(isPresented: $showFinalPreview) {
+        .sheet(item: $previewItem) { item in
             NavigationStack {
                 VStack(spacing: 12) {
-                    if let finalPreview {
-                        Image(uiImage: finalPreview)
-                            .resizable()
-                            .scaledToFit()
-                            .clipShape(RoundedRectangle(cornerRadius: 16))
-                            .padding()
-                    }
+                    Image(uiImage: item.image)
+                        .resizable()
+                        .scaledToFit()
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .padding()
                     Text("这是按 \(artSizeText) 渲染的最终效果。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -361,7 +363,7 @@ struct CardDetailView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("完成") { showFinalPreview = false }
+                        Button("完成") { previewItem = nil }
                     }
                 }
             }
@@ -574,8 +576,7 @@ struct CardDetailView: View {
 
     private func previewFinal() {
         guard let selectedImage else { return }
-        finalPreview = ImageEngine.resizedImage(selectedImage, size: targetSize)
-        showFinalPreview = true
+        previewItem = PreviewImage(image: ImageEngine.resizedImage(selectedImage, size: targetSize))
     }
 
     private func apply() {

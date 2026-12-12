@@ -1,8 +1,8 @@
-# CardFace Studio 1.2（Build 10）
+# CardFace Studio 1.2（Build 11）
 
 一个在本人设备上自定义 Apple Wallet 银行卡/交通卡卡面的 iOS App。通过公开的 hotd0g 沙盒逃逸修改 Wallet 本地卡面缓存；不联网、不上传数据。
 
-## 本次更新（Build 10）
+## 本次更新（Build 11）
 
 - 快照治理：原始备份永久保留，历史快照只保留最近 3 份；增加备份总占用显示、清理入口和磁盘空间预检。
 - 还原保护：还原原图/快照前先保存当前卡面，支持“撤销还原”。
@@ -11,12 +11,15 @@
 - 卡面状态：列表显示“原始 / 已更换 / 未备份”，详情显示最后更换时间。
 - 选图与预览：相册 + 文件 App；按每张卡实际比例裁剪；应用前可查看最终输出效果。
 - 体验：应用前检查清单、下拉刷新、扫描阶段提示。
+- 修复“查看最终效果”首次打开空白：改为把渲染图作为 sheet 数据传入。
+- 备份目录写入卡名元数据，备份列表优先显示卡名，不再优先显示内部 ID。
+- 批量应用改为逐卡选图：勾选几张卡，就为每张卡分别选择图片（相册或文件 App）。
 - 保留 Build 9 的签名自检修正：匹配的 Ad Hoc 只显示橙色提醒，Bundle ID/App ID 不匹配才红色拦截。
 
 ## 发布资产
 
-- `CardFace-1.2-build10-unsigned.ipa`：**未签名 IPA**
-- `CardFace-1.2-build10-unsigned.ipa.sha256`：SHA-256 校验
+- `CardFace-1.2-build11-unsigned.ipa`：**未签名 IPA**
+- `CardFace-1.2-build11-unsigned.ipa.sha256`：SHA-256 校验
 - `simulator-smoke.png`：CI 模拟器启动冒烟截图
 
 > **重要：未签名 IPA 不能直接安装运行。** GitHub Actions Runner 没有你的证书/profile。请使用你自己的 Apple ID 重签后再安装；不要把签名 IPA/描述文件公开。
