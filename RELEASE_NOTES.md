@@ -17,7 +17,7 @@
 
 > **重要：未签名 IPA 不能直接安装运行。** GitHub Actions Runner 没有你的证书/profile。请使用你自己的 Apple ID 重签后再安装；不要把签名 IPA/描述文件公开。
 >
-> 如果你的签名 profile 的 App ID 不是 `com.example.cardface`，先运行 `./scripts/set-bundle-id.sh <ipa> <profile-bundle-id>` 改 IPA 的 bundle ID，再签名；否则会出现 `application-identifier` 不匹配。
+> **默认 Bundle ID 保持 `com.example.cardface` 不变，工程默认值不要改。** 只有签名 profile 的 App ID 与该默认值不一致时，才在签名前用 `./scripts/set-bundle-id.sh <ipa> <profile-bundle-id>` 临时对齐一份 IPA 副本。
 
 ## 功能
 

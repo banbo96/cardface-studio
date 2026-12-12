@@ -23,6 +23,10 @@ Ad Hoc is **not categorically rejected**. Tested on an iPhone 18 Pro running iOS
 - If the scan fails with a connection/permission error, switch to Apple Development.
 - Distribution/enterprise profiles are untested; the same App ID rule applies.
 
+## Default bundle ID
+
+The project default is `com.example.cardface` and is unchanged. Do not edit the project's `PRODUCT_BUNDLE_IDENTIFIER` just to match a profile. If your signing profile's App ID differs, change a **copy of the IPA** (or pass a temporary bundle ID at signing time), not the project default.
+
 ## If your signing profile uses a different App ID
 
 Many signing tools use an existing profile/App ID (for example `TEAM.some.app`) that does not match the IPA's default `com.example.cardface`. The IPA's `CFBundleIdentifier` must be changed to the profile's bundle ID before signing.
