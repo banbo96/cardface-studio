@@ -33,136 +33,32 @@ private struct BackupThumbnailView: View {
     }
 }
 
-private struct BackupDialogsModifier: ViewModifier {
-    @Binding var confirmRestoreAll: Bool
-    @Binding var pendingDelete: BackupEntry?
-    @Binding var pendingVersionDelete: (entry: BackupEntry, version: BackupVersion)?
-    @Binding var confirmPruneKeep3: Bool
-    @Binding var confirmPruneAll: Bool
-    @Binding var pendingMappedRestore: PendingMappedRestore?
-    @Binding var pendingRestoreEntry: BackupEntry?
-    @Binding var pendingSnapshotRestore: (entry: BackupEntry, version: BackupVersion)?
+private struct BackupAlert: Identifiable {
+    let id = UUID()
+    let title: String
+    let message: String
+    var actionTitle: String?
+    var destructive = false
+    var action: (() -> Void)?
 
-    let restoreAll: () -> Void
-    let deleteEntry: (BackupEntry) -> Void
-    let deleteSnapshot: (BackupEntry, BackupVersion) -> Void
-    let prune: (Int) -> Void
-    let restoreMapped: (PendingMappedRestore) -> Void
-    let restoreEntry: (BackupEntry) -> Void
-    let restoreSnapshot: (BackupEntry, BackupVersion) -> Void
+    init(title: String, message: String, actionTitle: String? = nil,
+         destructive: Bool = false, action: (() -> Void)? = nil) {
+        self.title = title
+        self.message = message
+        self.actionTitle = actionTitle
+        self.destructive = destructive
+        self.action = action
+    }
 
-    func body(content: Content) -> some View {
-        content
-            .confirmationDialog("还原全部原始卡面？", isPresented: $confirmRestoreAll) {
-                Button("还原全部", role: .destructive) { restoreAll() }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("将把每张卡的本地卡面还原为 App 沙盒里的原始备份。需要强制退出 Wallet 才会刷新。")
-            }
-            .confirmationDialog(
-                "删除这个备份？",
-                isPresented: Binding(
-                    get: { pendingDelete != nil },
-                    set: { if !$0 { pendingDelete = nil } }
-                )
-            ) {
-                Button("删除备份", role: .destructive) {
-                    if let entry = pendingDelete {
-                        pendingDelete = nil
-                        deleteEntry(entry)
-                    }
-                }
-                Button("取消", role: .cancel) { pendingDelete = nil }
-            } message: {
-                Text("删除后无法从 App 内还原这张卡的原始卡面；已应用的卡面不会自动改变。")
-            }
-            .confirmationDialog(
-                "删除这个快照？",
-                isPresented: Binding(
-                    get: { pendingVersionDelete != nil },
-                    set: { if !$0 { pendingVersionDelete = nil } }
-                )
-            ) {
-                Button("删除快照", role: .destructive) {
-                    if let pending = pendingVersionDelete {
-                        pendingVersionDelete = nil
-                        deleteSnapshot(pending.entry, pending.version)
-                    }
-                }
-                Button("取消", role: .cancel) { pendingVersionDelete = nil }
-            } message: {
-                Text("删除后无法再还原到这个历史版本。")
-            }
-            .confirmationDialog("清理旧快照？", isPresented: $confirmPruneKeep3) {
-                Button("清理旧快照", role: .destructive) { prune(3) }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("每张卡只保留最近 3 份快照，原始备份永远不会删除。")
-            }
-            .confirmationDialog("清理全部历史快照？", isPresented: $confirmPruneAll) {
-                Button("清理全部快照", role: .destructive) { prune(0) }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("会删除所有历史快照，只保留每张卡的原始备份。此操作无法撤销。")
-            }
-            .confirmationDialog(
-                "确认还原到这张卡？",
-                isPresented: Binding(
-                    get: { pendingMappedRestore != nil },
-                    set: { if !$0 { pendingMappedRestore = nil } }
-                )
-            ) {
-                Button("确认还原", role: .destructive) {
-                    if let pending = pendingMappedRestore {
-                        pendingMappedRestore = nil
-                        restoreMapped(pending)
-                    }
-                }
-                Button("取消", role: .cancel) { pendingMappedRestore = nil }
-            } message: {
-                if let pending = pendingMappedRestore {
-                    let source = pending.snapshot.map { "快照 \($0)" } ?? "原始备份"
-                    Text("将把「\(pending.entry.name)」的\(source)还原到「\(pending.card.name)」，覆盖当前卡面。还原前会自动保存当前卡面。")
-                }
-            }
-            .confirmationDialog(
-                "确认还原原卡面？",
-                isPresented: Binding(
-                    get: { pendingRestoreEntry != nil },
-                    set: { if !$0 { pendingRestoreEntry = nil } }
-                )
-            ) {
-                Button("确认还原", role: .destructive) {
-                    if let entry = pendingRestoreEntry {
-                        pendingRestoreEntry = nil
-                        restoreEntry(entry)
-                    }
-                }
-                Button("取消", role: .cancel) { pendingRestoreEntry = nil }
-            } message: {
-                if let entry = pendingRestoreEntry {
-                    Text("将把「\(entry.name)」的原始备份写入当前卡面，覆盖当前显示。还原前会自动保存当前卡面。")
-                }
-            }
-            .confirmationDialog(
-                "确认还原这个快照？",
-                isPresented: Binding(
-                    get: { pendingSnapshotRestore != nil },
-                    set: { if !$0 { pendingSnapshotRestore = nil } }
-                )
-            ) {
-                Button("确认还原", role: .destructive) {
-                    if let pending = pendingSnapshotRestore {
-                        pendingSnapshotRestore = nil
-                        restoreSnapshot(pending.entry, pending.version)
-                    }
-                }
-                Button("取消", role: .cancel) { pendingSnapshotRestore = nil }
-            } message: {
-                if let pending = pendingSnapshotRestore {
-                    Text("将把「\(pending.entry.name)」的快照「\(pending.version.id)」写入当前卡面，覆盖当前显示。还原前会自动保存当前卡面。")
-                }
-            }
+    static func message(_ title: String, _ message: String) -> BackupAlert {
+        BackupAlert(title: title, message: message, actionTitle: nil)
+    }
+
+    static func confirm(_ title: String, _ message: String,
+                        _ actionTitle: String,
+                        action: @escaping () -> Void) -> BackupAlert {
+        BackupAlert(title: title, message: message, actionTitle: actionTitle,
+                    destructive: true, action: action)
     }
 }
 
@@ -189,19 +85,11 @@ struct BackupManagerView: View {
 
     @State private var backups: [BackupEntry] = []
     @State private var isWorking = false
-    @State private var alert: AlertItem?
+    @State private var alert: BackupAlert?
     @State private var showExporter = false
     @State private var showImporter = false
     @State private var exportDocument: BackupDocument?
-    @State private var confirmRestoreAll = false
-    @State private var pendingDelete: BackupEntry?
-    @State private var pendingVersionDelete: (entry: BackupEntry, version: BackupVersion)?
     @State private var totalBackupBytes: Int64 = 0
-    @State private var confirmPruneKeep3 = false
-    @State private var confirmPruneAll = false
-    @State private var pendingMappedRestore: PendingMappedRestore?
-    @State private var pendingRestoreEntry: BackupEntry?
-    @State private var pendingSnapshotRestore: (entry: BackupEntry, version: BackupVersion)?
     @State private var searchText = ""
 
     private var visibleBackups: [BackupEntry] {
@@ -230,8 +118,14 @@ struct BackupManagerView: View {
                         .disabled(isWorking)
                     Button("重新扫描卡片") { rescan() }
                         .disabled(isWorking)
-                    Button("还原全部原始卡面") { confirmRestoreAll = true }
-                        .disabled(backups.filter { $0.cardID != nil }.isEmpty || isWorking)
+                    Button("还原全部原始卡面") {
+                        alert = .confirm(
+                            "还原全部原始卡面？",
+                            "将把每张卡的本地卡面还原为 App 沙盒里的原始备份。需要强制退出 Wallet 才会刷新。",
+                            "还原全部"
+                        ) { restoreAll() }
+                    }
+                    .disabled(backups.filter { $0.cardID != nil }.isEmpty || isWorking)
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -255,9 +149,9 @@ struct BackupManagerView: View {
         ) { result in
             switch result {
             case .success:
-                alert = AlertItem(title: "已导出", message: "备份文件已保存。")
+                alert = BackupAlert(title: "已导出", message: "备份文件已保存。")
             case .failure(let error):
-                alert = AlertItem(title: "导出失败", message: error.localizedDescription)
+                alert = BackupAlert(title: "导出失败", message: error.localizedDescription)
             }
         }
         .fileImporter(
@@ -267,27 +161,25 @@ struct BackupManagerView: View {
         ) { result in
             handleImport(result)
         }
-        .modifier(BackupDialogsModifier(
-            confirmRestoreAll: $confirmRestoreAll,
-            pendingDelete: $pendingDelete,
-            pendingVersionDelete: $pendingVersionDelete,
-            confirmPruneKeep3: $confirmPruneKeep3,
-            confirmPruneAll: $confirmPruneAll,
-            pendingMappedRestore: $pendingMappedRestore,
-            pendingRestoreEntry: $pendingRestoreEntry,
-            pendingSnapshotRestore: $pendingSnapshotRestore,
-            restoreAll: restoreAll,
-            deleteEntry: deleteEntry,
-            deleteSnapshot: deleteSnapshot,
-            prune: prune,
-            restoreMapped: { pending in
-                restoreBackup(pending.entry, snapshot: pending.snapshot, to: pending.card)
-            },
-            restoreEntry: restore,
-            restoreSnapshot: restoreSnapshot
-        ))
         .alert(item: $alert) { item in
-            Alert(title: Text(item.title), message: Text(item.message), dismissButton: .default(Text("好")))
+            if let action = item.action, let actionTitle = item.actionTitle {
+                if item.destructive {
+                    return Alert(
+                        title: Text(item.title),
+                        message: Text(item.message),
+                        primaryButton: .destructive(Text(actionTitle), action: action),
+                        secondaryButton: .cancel(Text("取消"))
+                    )
+                }
+                return Alert(
+                    title: Text(item.title),
+                    message: Text(item.message),
+                    primaryButton: .default(Text(actionTitle), action: action),
+                    secondaryButton: .cancel(Text("取消"))
+                )
+            }
+            return Alert(title: Text(item.title), message: Text(item.message),
+                         dismissButton: .default(Text("好")))
         }
         .overlay {
             if isWorking {
@@ -331,11 +223,19 @@ struct BackupManagerView: View {
                                                  countStyle: .file)
             )
             Button("清理旧快照（保留最近 3 份）") {
-                confirmPruneKeep3 = true
+                alert = .confirm(
+                    "清理旧快照？",
+                    "每张卡只保留最近 3 份快照，原始备份永远不会删除。",
+                    "清理旧快照"
+                ) { prune(keep: 3) }
             }
             .disabled(isWorking || backups.allSatisfy { $0.versions.count <= 3 })
             Button("清理全部历史快照", role: .destructive) {
-                confirmPruneAll = true
+                alert = .confirm(
+                    "清理全部历史快照？",
+                    "会删除所有历史快照，只保留每张卡的原始备份。此操作无法撤销。",
+                    "清理全部快照"
+                ) { prune(keep: 0) }
             }
             .disabled(isWorking || backups.allSatisfy { $0.versions.isEmpty })
         }
@@ -378,16 +278,24 @@ struct BackupManagerView: View {
             }
             HStack(spacing: 12) {
                 if entry.isMatched {
-                    Button("还原原卡面") { pendingRestoreEntry = entry }
-                        .buttonStyle(.bordered)
-                        .disabled(isWorking)
+                    Button("还原原卡面") {
+                        alert = .confirm(
+                            "确认还原原卡面？",
+                            "将把「\(entry.name)」的原始备份写入当前卡面，覆盖当前显示。还原前会自动保存当前卡面。",
+                            "确认还原"
+                        ) { restore(entry) }
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(isWorking)
                 } else {
                     Menu {
                         ForEach(service.cards.filter { !$0.isDynamicCard }) { card in
                             Button(card.name) {
-                                pendingMappedRestore = PendingMappedRestore(
-                                    entry: entry, snapshot: nil, card: card
-                                )
+                                alert = .confirm(
+                                    "确认还原到这张卡？",
+                                    "将把「\(entry.name)」的原始备份还原到「\(card.name)」，覆盖当前卡面。还原前会自动保存当前卡面。",
+                                    "确认还原"
+                                ) { restoreBackup(entry, snapshot: nil, to: card) }
                             }
                         }
                     } label: {
@@ -395,9 +303,15 @@ struct BackupManagerView: View {
                     }
                     .disabled(isWorking || service.cards.isEmpty)
                 }
-                Button("删除备份", role: .destructive) { pendingDelete = entry }
-                    .buttonStyle(.bordered)
-                    .disabled(isWorking)
+                Button("删除备份", role: .destructive) {
+                    alert = .confirm(
+                        "删除这个备份？",
+                        "删除后无法从 App 内还原这张卡的原始卡面；已应用的卡面不会自动改变。",
+                        "删除备份"
+                    ) { deleteEntry(entry) }
+                }
+                .buttonStyle(.bordered)
+                .disabled(isWorking)
             }
             .padding(.top, 2)
 
@@ -414,16 +328,24 @@ struct BackupManagerView: View {
                             }
                             Spacer()
                             if entry.isMatched {
-                                Button("还原") { pendingSnapshotRestore = (entry, version) }
-                                    .buttonStyle(.bordered)
-                                    .disabled(isWorking)
+                                Button("还原") {
+                                    alert = .confirm(
+                                        "确认还原这个快照？",
+                                        "将把「\(entry.name)」的快照「\(version.id)」写入当前卡面，覆盖当前显示。还原前会自动保存当前卡面。",
+                                        "确认还原"
+                                    ) { restoreSnapshot(entry, version) }
+                                }
+                                .buttonStyle(.bordered)
+                                .disabled(isWorking)
                             } else {
                                 Menu {
                                     ForEach(service.cards.filter { !$0.isDynamicCard }) { card in
                                         Button(card.name) {
-                                            pendingMappedRestore = PendingMappedRestore(
-                                                entry: entry, snapshot: version.id, card: card
-                                            )
+                                            alert = .confirm(
+                                                "确认还原到这张卡？",
+                                                "将把「\(entry.name)」的快照「\(version.id)」还原到「\(card.name)」，覆盖当前卡面。还原前会自动保存当前卡面。",
+                                                "确认还原"
+                                            ) { restoreBackup(entry, snapshot: version.id, to: card) }
                                         }
                                     }
                                 } label: {
@@ -432,7 +354,11 @@ struct BackupManagerView: View {
                                 .disabled(isWorking || service.cards.isEmpty)
                             }
                             Button("删除", role: .destructive) {
-                                pendingVersionDelete = (entry, version)
+                                alert = .confirm(
+                                    "删除这个快照？",
+                                    "删除后无法再还原到这个历史版本。",
+                                    "删除快照"
+                                ) { deleteSnapshot(entry, version) }
                             }
                             .buttonStyle(.bordered)
                             .disabled(isWorking)
@@ -449,14 +375,14 @@ struct BackupManagerView: View {
 
     private func restore(_ entry: BackupEntry) {
         guard let cardID = entry.cardID else {
-            alert = AlertItem(title: "还不能还原", message: "请先在主列表扫描卡片。")
+            alert = BackupAlert(title: "还不能还原", message: "请先在主列表扫描卡片。")
             return
         }
         isWorking = true
         Task {
             let outcome = await service.restore(cardID: cardID)
             isWorking = false
-            alert = AlertItem(
+            alert = BackupAlert(
                 title: outcome.ok ? "已还原" : "还原失败",
                 message: outcome.ok ? outcome.message + "。请强制退出 Wallet 后重新打开。" : outcome.message
             )
@@ -482,12 +408,12 @@ struct BackupManagerView: View {
             }
             isWorking = false
             if failures.isEmpty {
-                alert = AlertItem(
+                alert = BackupAlert(
                     title: "已还原全部",
                     message: "\(success) 张卡已恢复原始卡面。请强制退出 Wallet 后重新打开。"
                 )
             } else {
-                alert = AlertItem(
+                alert = BackupAlert(
                     title: "部分失败",
                     message: "成功 \(success) 张，失败 \(failures.count) 张：\n" + failures.joined(separator: "\n")
                 )
@@ -498,14 +424,14 @@ struct BackupManagerView: View {
 
     private func restoreSnapshot(_ entry: BackupEntry, _ version: BackupVersion) {
         guard let cardID = entry.cardID else {
-            alert = AlertItem(title: "还不能还原", message: "请先在主列表扫描卡片。")
+            alert = BackupAlert(title: "还不能还原", message: "请先在主列表扫描卡片。")
             return
         }
         isWorking = true
         Task {
             let outcome = await service.restoreSnapshot(cardID: cardID, snapshot: version.id)
             isWorking = false
-            alert = AlertItem(
+            alert = BackupAlert(
                 title: outcome.ok ? "已还原快照" : "还原失败",
                 message: outcome.ok ? outcome.message + "。请强制退出 Wallet 后重新打开。" : outcome.message
             )
@@ -518,7 +444,7 @@ struct BackupManagerView: View {
         Task {
             let outcome = await service.restoreBackup(entry, snapshot: snapshot, to: card)
             isWorking = false
-            alert = AlertItem(
+            alert = BackupAlert(
                 title: outcome.ok ? "已还原" : "还原失败",
                 message: outcome.ok ? outcome.message + "。请强制退出 Wallet 后重新打开。" : outcome.message
             )
@@ -530,7 +456,7 @@ struct BackupManagerView: View {
         if service.deleteBackup(entry) {
             reload()
         } else {
-            alert = AlertItem(title: "删除失败", message: "无法删除这个备份目录。")
+            alert = BackupAlert(title: "删除失败", message: "无法删除这个备份目录。")
         }
     }
 
@@ -538,7 +464,7 @@ struct BackupManagerView: View {
         if service.deleteSnapshot(entry, version: version) {
             reload()
         } else {
-            alert = AlertItem(title: "删除失败", message: "无法删除这个快照目录。")
+            alert = BackupAlert(title: "删除失败", message: "无法删除这个快照目录。")
         }
     }
 
@@ -562,7 +488,7 @@ struct BackupManagerView: View {
         isWorking = false
         reload()
         let freed = ByteCountFormatter.string(fromByteCount: result.freed, countStyle: .file)
-        alert = AlertItem(
+        alert = BackupAlert(
             title: "已清理",
             message: "删除 \(result.removed) 份快照，释放 \(freed)。原始备份未改动。"
         )
@@ -570,7 +496,7 @@ struct BackupManagerView: View {
 
     private func exportAll() {
         guard let data = service.exportBackupsData() else {
-            alert = AlertItem(title: "没有可导出的备份", message: "先应用一次卡面生成原始备份。")
+            alert = BackupAlert(title: "没有可导出的备份", message: "先应用一次卡面生成原始备份。")
             return
         }
         exportDocument = BackupDocument(data: data)
@@ -584,14 +510,14 @@ struct BackupManagerView: View {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             guard let data = try? Data(contentsOf: url) else {
-                alert = AlertItem(title: "导入失败", message: "无法读取这个文件。")
+                alert = BackupAlert(title: "导入失败", message: "无法读取这个文件。")
                 return
             }
             let (ok, message) = service.importBackupsData(data)
-            alert = AlertItem(title: ok ? "导入完成" : "导入失败", message: message)
+            alert = BackupAlert(title: ok ? "导入完成" : "导入失败", message: message)
             reload()
         case .failure(let error):
-            alert = AlertItem(title: "导入失败", message: error.localizedDescription)
+            alert = BackupAlert(title: "导入失败", message: error.localizedDescription)
         }
     }
 }
