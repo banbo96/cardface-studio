@@ -368,7 +368,8 @@ struct CardDetailView: View {
                 picker
                 applyButtons
                 if isBusy {
-                    ProgressView("正在处理…").frame(maxWidth: .infinity)
+                    ProgressView(service.applyStage ?? "正在处理…")
+                        .frame(maxWidth: .infinity)
                 }
                 hints
             }

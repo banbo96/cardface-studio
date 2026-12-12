@@ -11,6 +11,7 @@ final class WalletService: ObservableObject {
     @Published var thumbnailRevision = 0
     @Published var lastRestoreUndo: RestoreUndo?
     @Published var lastScanAt: Date?
+    @Published var applyStage: String?
 
     private let queue = DispatchQueue(label: "cardface.wallet.bridge")
     private let thumbnailCache = NSCache<NSString, UIImage>()
@@ -353,13 +354,27 @@ final class WalletService: ObservableObject {
     }
 
     func apply(cardID: String, image: UIImage) async -> ApplyOutcome {
+        defer { applyStage = nil }
+        applyStage = "读取目标尺寸…"
         let sizes = await artSizes(cardID: cardID)
-        guard let png3x = ImageEngine.resizedPNG(image, size: sizes.threeX),
-              let png2x = ImageEngine.resizedPNG(image, size: sizes.twoX),
-              let pdf = ImageEngine.pdf(image, size: sizes.threeX) else {
+
+        applyStage = "编码 @2x 卡面…"
+        await Task.yield()
+        guard let png3x = ImageEngine.resizedPNG(image, size: sizes.threeX) else {
+            return ApplyOutcome(ok: false, message: "图片编码失败，请换一张图片重试。", snapshot: nil)
+        }
+        applyStage = "编码 @3x 卡面…"
+        await Task.yield()
+        guard let png2x = ImageEngine.resizedPNG(image, size: sizes.twoX) else {
+            return ApplyOutcome(ok: false, message: "图片编码失败，请换一张图片重试。", snapshot: nil)
+        }
+        applyStage = "生成 PDF 卡面…"
+        await Task.yield()
+        guard let pdf = ImageEngine.pdf(image, size: sizes.threeX) else {
             return ApplyOutcome(ok: false, message: "图片编码失败，请换一张图片重试。", snapshot: nil)
         }
 
+        applyStage = "检查可用空间…"
         let payloadBytes = Int64(png2x.count + png3x.count + pdf.count)
         let required = payloadBytes * 2 + 32 * 1024 * 1024
         let available = availableBytes()
@@ -373,6 +388,7 @@ final class WalletService: ObservableObject {
             )
         }
 
+        applyStage = "备份原图/快照并写入卡面…"
         let raw: [AnyHashable: Any] = await withCheckedContinuation { cont in
             queue.async {
                 let r = hd_wallet_flash_card(cardID, png2x, png3x, pdf)
@@ -380,6 +396,7 @@ final class WalletService: ObservableObject {
             }
         }
 
+        applyStage = "校验并刷新备份信息…"
         let ok = raw.bool("ok")
         if ok {
             invalidateThumbnail(cardID)

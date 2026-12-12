@@ -112,6 +112,11 @@ struct BatchApplyView: View {
                         Text("正在处理 \(progressDone) / \(progressTotal)…")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                        if let stage = service.applyStage {
+                            Text(stage)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
                         Button("取消剩余", role: .destructive) {
                             batchTask?.cancel()
                         }
