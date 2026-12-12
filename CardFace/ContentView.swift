@@ -346,7 +346,7 @@ struct CardRow: View {
             alert = AlertItem(
                 title: outcome.ok ? "已还原" : "还原失败",
                 message: outcome.ok
-                    ? outcome.message + "。请强制退出钱包 后重新打开。"
+                    ? outcome.message + "。请强制退出钱包后重新打开。"
                     : outcome.message
             )
         }
@@ -734,7 +734,7 @@ struct CardDetailView: View {
             if outcome.ok {
                 backupKnown = true
                 currentImage = await service.preview(cardID: card.id, highQuality: true)
-                alert = AlertItem(title: "已应用", message: outcome.message + "。\n\n请从多任务强制退出钱包 再重新打开。")
+                alert = AlertItem(title: "已应用", message: outcome.message + "。\n\n请从多任务强制退出钱包再重新打开。")
             } else {
                 alert = AlertItem(title: "应用失败", message: outcome.message)
             }
@@ -748,7 +748,7 @@ struct CardDetailView: View {
             isBusy = false
             if outcome.ok {
                 currentImage = await service.preview(cardID: card.id, highQuality: true)
-                alert = AlertItem(title: "已还原", message: outcome.message + "。\n\n请从多任务强制退出钱包 再重新打开。")
+                alert = AlertItem(title: "已还原", message: outcome.message + "。\n\n请从多任务强制退出钱包再重新打开。")
             } else {
                 alert = AlertItem(title: "还原失败", message: outcome.message)
             }
@@ -762,7 +762,7 @@ struct CardDetailView: View {
             isBusy = false
             if outcome.ok {
                 currentImage = await service.preview(cardID: card.id, highQuality: true)
-                alert = AlertItem(title: "已撤销还原", message: outcome.message + "。\n\n请从多任务强制退出钱包 再重新打开。")
+                alert = AlertItem(title: "已撤销还原", message: outcome.message + "。\n\n请从多任务强制退出钱包再重新打开。")
             } else {
                 alert = AlertItem(title: "撤销失败", message: outcome.message)
             }
@@ -776,6 +776,7 @@ struct DisclaimerView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var confirm = false
+    @State private var remaining = 5
 
     var body: some View {
         NavigationStack {
@@ -794,14 +795,21 @@ struct DisclaimerView: View {
                     }
 
                     Toggle("我已了解风险，且仅用于本人设备/本人卡片", isOn: $confirm)
+                        .disabled(remaining > 0)
 
-                    Button("开始使用") {
+                    if remaining > 0 {
+                        Text("请完整阅读风险提示，\(remaining) 秒后可继续")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                    }
+
+                    Button(remaining > 0 ? "请阅读（\(remaining)s）" : "开始使用") {
                         accepted = true
                         onStart()
                         dismiss()
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!confirm)
+                    .disabled(!confirm || remaining > 0)
                     .frame(maxWidth: .infinity)
 
                     Spacer(minLength: 20)
@@ -812,8 +820,18 @@ struct DisclaimerView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("退出") { dismiss() }
+                    Button(remaining > 0 ? "退出（\(remaining)s）" : "退出") {
+                        exit(0)
+                    }
+                    .disabled(remaining > 0)
                 }
+            }
+        }
+        .task {
+            while remaining > 0 && !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                if Task.isCancelled { return }
+                remaining -= 1
             }
         }
     }
