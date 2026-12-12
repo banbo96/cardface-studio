@@ -54,6 +54,10 @@ NSDictionary *hd_wallet_write_probe(void);
 NSDictionary *hd_wallet_flash_card(NSString *cardID, NSData *png2x, NSData *png3x, NSData *pdf);
 NSDictionary *hd_wallet_restore_card(NSString *cardID);
 NSDictionary *hd_wallet_restore_snapshot(NSString *cardID, NSString *snapshot);
+// Restore an arbitrary backup directory (optionally one of its snapshots) into a
+// currently-present card, then associate that backup with the target card.
+NSDictionary *hd_wallet_restore_backup_to_card(NSString *backupSafeID, NSString *snapshot,
+                                               NSString *targetCardID);
 
 // App-facing Wallet helpers (CardFace Studio)
 NSDictionary *hd_wallet_list_cards(void);

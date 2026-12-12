@@ -80,6 +80,8 @@ struct BackupManagerView: View {
                         .disabled(backups.isEmpty || isWorking)
                     Button("导入备份") { showImporter = true }
                         .disabled(isWorking)
+                    Button("重新扫描卡片") { rescan() }
+                        .disabled(isWorking)
                     Button("还原全部原始卡面") { confirmRestoreAll = true }
                         .disabled(backups.filter { $0.cardID != nil }.isEmpty || isWorking)
                 } label: {
@@ -87,7 +89,15 @@ struct BackupManagerView: View {
                 }
             }
         }
-        .onAppear { reload() }
+        .onAppear {
+            reload()
+            if service.cards.isEmpty {
+                Task {
+                    await service.scanAsync()
+                    reload()
+                }
+            }
+        }
         .refreshable { reload() }
         .fileExporter(
             isPresented: $showExporter,
@@ -190,14 +200,27 @@ struct BackupManagerView: View {
                     .foregroundStyle(.secondary)
             }
             if !entry.isMatched {
-                Text("未匹配当前扫描列表，仍可尝试还原；如果卡片已从 Wallet 移除会失败。")
+                Text("未匹配当前扫描列表；请选择这张备份对应的现有卡片再还原。")
                     .font(.caption2)
                     .foregroundStyle(.orange)
             }
             HStack(spacing: 12) {
-                Button("还原原卡面") { restore(entry) }
-                    .buttonStyle(.bordered)
-                    .disabled(isWorking)
+                if entry.isMatched {
+                    Button("还原原卡面") { restore(entry) }
+                        .buttonStyle(.bordered)
+                        .disabled(isWorking)
+                } else {
+                    Menu {
+                        ForEach(service.cards.filter { !$0.isDynamicCard }) { card in
+                            Button(card.name) {
+                                restoreBackup(entry, snapshot: nil, to: card)
+                            }
+                        }
+                    } label: {
+                        Label("选择对应卡片还原", systemImage: "arrow.triangle.branch")
+                    }
+                    .disabled(isWorking || service.cards.isEmpty)
+                }
                 Button("删除备份", role: .destructive) { pendingDelete = entry }
                     .buttonStyle(.bordered)
                     .disabled(isWorking)
@@ -216,9 +239,22 @@ struct BackupManagerView: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Button("还原") { restoreSnapshot(entry, version) }
-                                .buttonStyle(.bordered)
-                                .disabled(isWorking)
+                            if entry.isMatched {
+                                Button("还原") { restoreSnapshot(entry, version) }
+                                    .buttonStyle(.bordered)
+                                    .disabled(isWorking)
+                            } else {
+                                Menu {
+                                    ForEach(service.cards.filter { !$0.isDynamicCard }) { card in
+                                        Button(card.name) {
+                                            restoreBackup(entry, snapshot: version.id, to: card)
+                                        }
+                                    }
+                                } label: {
+                                    Label("选择卡片", systemImage: "arrow.triangle.branch")
+                                }
+                                .disabled(isWorking || service.cards.isEmpty)
+                            }
                             Button("删除", role: .destructive) {
                                 pendingVersionDelete = (entry, version)
                             }
@@ -300,6 +336,19 @@ struct BackupManagerView: View {
         }
     }
 
+    private func restoreBackup(_ entry: BackupEntry, snapshot: String?, to card: WalletCard) {
+        isWorking = true
+        Task {
+            let outcome = await service.restoreBackup(entry, snapshot: snapshot, to: card)
+            isWorking = false
+            alert = AlertItem(
+                title: outcome.ok ? "已还原" : "还原失败",
+                message: outcome.ok ? outcome.message + "。请强制退出 Wallet 后重新打开。" : outcome.message
+            )
+            reload()
+        }
+    }
+
     private func deletePending() {
         guard let entry = pendingDelete else { return }
         pendingDelete = nil
@@ -323,6 +372,15 @@ struct BackupManagerView: View {
     private func reload() {
         backups = service.loadBackups()
         totalBackupBytes = backups.reduce(0) { $0 + Int64($1.totalSizeWithVersions) }
+    }
+
+    private func rescan() {
+        isWorking = true
+        Task {
+            await service.scanAsync()
+            isWorking = false
+            reload()
+        }
     }
 
     private func prune(keep: Int) {

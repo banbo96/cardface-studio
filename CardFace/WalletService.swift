@@ -793,6 +793,42 @@ final class WalletService: ObservableObject {
         return outcome
     }
 
+    /// Restore an unmatched backup (or one of its snapshots) into a card the user selects.
+    func restoreBackup(_ entry: BackupEntry, snapshot: String? = nil,
+                       to card: WalletCard) async -> ApplyOutcome {
+        let raw: [AnyHashable: Any] = await withCheckedContinuation { cont in
+            queue.async {
+                let r = hd_wallet_restore_backup_to_card(entry.id, snapshot ?? "", card.id)
+                cont.resume(returning: r as? [AnyHashable: Any] ?? [:])
+            }
+        }
+        let ok = raw.bool("ok")
+        if ok {
+            invalidateThumbnail(card.id)
+            await refreshBackup(card.id)
+            if let index = cards.firstIndex(where: { $0.id == card.id }) {
+                cards[index].artState = "modified"
+                cards[index].lastModified = Date()
+            }
+            let previous = raw.str("previousSnapshot")
+            if !previous.isEmpty {
+                lastRestoreUndo = RestoreUndo(cardID: card.id, cardName: card.name,
+                                              snapshot: previous)
+            }
+            let what = snapshot.map { "快照 \($0)" } ?? "备份"
+            return ApplyOutcome(ok: true, message: "已把\(what)还原到 \(card.name)",
+                                snapshot: previous.isEmpty ? nil : previous)
+        }
+        let errors = raw["errors"] as? [String] ?? []
+        let fallback = raw.str("error")
+        return ApplyOutcome(
+            ok: false,
+            message: errors.isEmpty ? (fallback.isEmpty ? "备份还原失败" : fallback)
+                                    : errors.joined(separator: "\n"),
+            snapshot: nil
+        )
+    }
+
     @discardableResult
     func pruneSnapshots(keep: Int = 3) -> (removed: Int, freed: Int64) {
         var removed = 0
