@@ -1,0 +1,580 @@
+import SwiftUI
+import PhotosUI
+import UIKit
+
+struct ContentView: View {
+    @StateObject private var service = WalletService()
+    @AppStorage("cardface.acceptedRisk") private var acceptedRisk = false
+    @State private var showDisclaimer = false
+    @State private var showSignatureAlert = false
+    @State private var signatureAlertShown = false
+
+    private var bankCards: [WalletCard] { service.cards.filter { !$0.isTransit } }
+    private var transitCards: [WalletCard] { service.cards.filter { $0.isTransit } }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    statusHeader
+                }
+
+                if !SignatureIdentity.statusOK {
+                    Section {
+                        NavigationLink {
+                            AboutView()
+                        } label: {
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: "xmark.octagon.fill")
+                                    .foregroundStyle(.red)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("签名身份异常，扫描大概率失败")
+                                        .font(.subheadline.weight(.semibold))
+                                    Text(SignatureIdentity.statusText)
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if !bankCards.isEmpty {
+                    Section("银行卡") {
+                        ForEach(bankCards) { card in
+                            NavigationLink {
+                                CardDetailView(card: card, service: service)
+                            } label: {
+                                CardRow(card: card, service: service)
+                            }
+                        }
+                    }
+                }
+
+                if !transitCards.isEmpty {
+                    Section("交通卡") {
+                        ForEach(transitCards) { card in
+                            NavigationLink {
+                                CardDetailView(card: card, service: service)
+                            } label: {
+                                CardRow(card: card, service: service)
+                            }
+                        }
+                    }
+                }
+
+                if service.cards.isEmpty && !service.isScanning {
+                    Section {
+                        ContentUnavailableView(
+                            "还没有卡片",
+                            systemImage: "creditcard",
+                            description: Text("确认 Wallet 里已有银行卡或交通卡，然后点右上角刷新。")
+                        )
+                    }
+                }
+
+                if let error = service.errorMessage {
+                    Section("错误") {
+                        Text(error).font(.footnote).foregroundStyle(.red)
+                        Text("扫描失败时请到“关于”页检查签名身份：Bundle ID 必须与 App ID 匹配，且 get-task-allow 应为“是”。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        if !service.log.isEmpty {
+                            DisclosureGroup("最近日志") {
+                                Text(service.recentLog(12))
+                                    .font(.caption2.monospaced())
+                                    .textSelection(.enabled)
+                            }
+                        }
+                        Button("重试扫描") { service.scan() }
+                            .disabled(service.isScanning)
+                    }
+                }
+
+                Section {
+                    NavigationLink {
+                        BatchApplyView(service: service)
+                    } label: {
+                        Label("批量应用", systemImage: "square.stack.3d.up")
+                    }
+                    NavigationLink {
+                        BackupManagerView(service: service)
+                    } label: {
+                        Label("备份管理", systemImage: "externaldrive")
+                    }
+                }
+
+                Section {
+                    Text("卡面文件只影响 Wallet 的本地显示缓存，不涉及 Secure Element 里的余额或支付凭证。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } footer: {
+                    Text(AppVersion.authorLine)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .navigationTitle("卡面工坊")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        if !acceptedRisk {
+                            showDisclaimer = true
+                        } else if !SignatureIdentity.statusOK {
+                            showSignatureAlert = true
+                        } else {
+                            service.scan()
+                        }
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .disabled(service.isScanning)
+                }
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink { AboutView() } label: { Image(systemName: "info.circle") }
+                }
+            }
+            .onAppear {
+                if ProcessInfo.processInfo.environment["CARDFACE_DEBUG_AUTOSCAN"] == "1" {
+                    if service.cards.isEmpty && !service.isScanning { service.scan() }
+                } else if acceptedRisk {
+                    if service.cards.isEmpty && !service.isScanning {
+                        if SignatureIdentity.statusOK {
+                            service.scan()
+                        } else if !signatureAlertShown {
+                            signatureAlertShown = true
+                            showSignatureAlert = true
+                        }
+                    }
+                } else {
+                    showDisclaimer = true
+                }
+            }
+            .sheet(isPresented: $showDisclaimer) {
+                DisclaimerView(accepted: $acceptedRisk) {
+                    showDisclaimer = false
+                    if service.cards.isEmpty { service.scan() }
+                }
+                .interactiveDismissDisabled()
+            }
+            .alert("签名身份可能不正确", isPresented: $showSignatureAlert) {
+                Button("仍要扫描") { service.scan() }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text(SignatureIdentity.statusText +
+                     "\n\n请用 Apple Development 开发签名，并确保 App ID 与 Bundle ID 匹配；不要用 Ad Hoc/分发签名或 LiveContainer。")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var statusHeader: some View {
+        HStack(spacing: 12) {
+            Image(systemName: service.isScanning
+                  ? "hourglass"
+                  : (service.errorMessage == nil ? "checkmark.shield" : "exclamationmark.triangle"))
+                .font(.title2)
+                .foregroundStyle(service.errorMessage == nil ? Color.accentColor : Color.orange)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(service.status).font(.subheadline.weight(.medium))
+                Text("仅限本人设备与本人卡片 · 修改前自动备份")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if service.isScanning {
+                Spacer()
+                ProgressView()
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+struct CardRow: View {
+    let card: WalletCard
+    @ObservedObject var service: WalletService
+    @State private var image: UIImage?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 7).fill(Color.secondary.opacity(0.12))
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    Image(systemName: card.isTransit ? "tram.fill" : "creditcard.fill")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 86, height: 54)
+            .clipShape(RoundedRectangle(cornerRadius: 7))
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(card.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(card.organization).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                HStack(spacing: 6) {
+                    Badge(text: card.isTransit ? "交通卡" : "银行卡",
+                          color: card.isTransit ? .green : .blue)
+                    if card.isDynamicCard { Badge(text: "动态卡面", color: .orange) }
+                    if card.hasBackup { Badge(text: "已备份", color: .orange) }
+                    if card.has3x { Badge(text: "3x", color: .gray) }
+                    if card.hasPDF { Badge(text: "PDF", color: .gray) }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .task(id: service.thumbnailRevision) {
+            image = await service.thumbnail(cardID: card.id)
+        }
+    }
+}
+
+struct Badge: View {
+    let text: String
+    let color: Color
+
+    var body: some View {
+        Text(text)
+            .font(.caption2.weight(.medium))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(color.opacity(0.12))
+            .foregroundStyle(color)
+            .clipShape(Capsule())
+    }
+}
+
+struct CardDetailView: View {
+    let card: WalletCard
+    @ObservedObject var service: WalletService
+
+    @State private var currentImage: UIImage?
+    @State private var currentImageLoaded = false
+    @State private var selectedImage: UIImage?
+    @State private var photoItem: PhotosPickerItem?
+    @State private var cropSource: UIImage?
+    @State private var showCrop = false
+    @State private var isBusy = false
+    @State private var alert: AlertItem?
+    @State private var confirmApply = false
+    @State private var confirmRestore = false
+    @State private var backupKnown: Bool?
+
+    private var hasBackup: Bool { backupKnown ?? card.hasBackup }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                header
+                artSection(title: "当前卡面", image: currentImage,
+                           placeholder: currentImageLoaded ? "无法读取当前卡面" : "正在读取当前卡面…",
+                           loaded: currentImageLoaded)
+                if let selectedImage {
+                    artSection(title: "新卡面预览", image: selectedImage, placeholder: "")
+                }
+                picker
+                applyButtons
+                if isBusy {
+                    ProgressView("正在处理…").frame(maxWidth: .infinity)
+                }
+                hints
+            }
+            .padding()
+        }
+        .navigationTitle(card.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            if currentImage == nil {
+                currentImage = await service.preview(cardID: card.id, highQuality: true)
+                currentImageLoaded = true
+            }
+        }
+        .onChange(of: photoItem) { _, item in loadPhoto(item) }
+        .sheet(isPresented: $showCrop) {
+            if let cropSource {
+                CardPhotoCropView(image: cropSource) { cropped in
+                    selectedImage = cropped
+                }
+            }
+        }
+        .confirmationDialog("应用新卡面？", isPresented: $confirmApply) {
+            Button("备份原图并应用") { apply() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("首次应用会把原卡面备份到 App 沙盒；重复应用不会覆盖原始备份。应用后需要强制退出 Wallet 再打开。")
+        }
+        .confirmationDialog("还原原卡面？", isPresented: $confirmRestore) {
+            Button("还原", role: .destructive) { restore() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("将从 App 沙盒的原始备份恢复这张卡的卡面。")
+        }
+        .alert(item: $alert) { item in
+            Alert(title: Text(item.title), message: Text(item.message), dismissButton: .default(Text("好")))
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(card.organization).font(.subheadline).foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Badge(text: card.isTransit ? "交通卡" : "银行卡",
+                      color: card.isTransit ? .green : .blue)
+                if hasBackup {
+                    Badge(text: "已备份原始卡面", color: .orange)
+                } else {
+                    Badge(text: "尚未备份", color: .gray)
+                }
+                if card.isDynamicCard { Badge(text: "动态卡面", color: .orange) }
+                if card.has2x { Badge(text: "2x", color: .gray) }
+                if card.has3x { Badge(text: "3x", color: .gray) }
+                if card.hasPDF { Badge(text: "PDF", color: .gray) }
+            }
+            if card.isDynamicCard {
+                Text("Apple Card 使用动态 Metal 渲染，无法用静态图替换卡面。")
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+            }
+        }
+    }
+
+    private func artSection(title: String, image: UIImage?, placeholder: String,
+                            loaded: Bool = true) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.headline)
+            Color.clear
+                .aspectRatio(1536.0 / 969.0, contentMode: .fit)
+                .overlay {
+                    if let image {
+                        Image(uiImage: image).resizable().scaledToFill()
+                    } else if !loaded {
+                        VStack(spacing: 8) {
+                            ProgressView()
+                            Text(placeholder).font(.caption).foregroundStyle(.secondary)
+                        }
+                    } else {
+                        VStack(spacing: 8) {
+                            Image(systemName: "photo.badge.exclamationmark")
+                                .font(.title2)
+                                .foregroundStyle(.secondary)
+                            Text(placeholder).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16)
+                        .strokeBorder(.secondary.opacity(0.25))
+                )
+        }
+    }
+
+    private var picker: some View {
+        PhotosPicker(selection: $photoItem, matching: .images) {
+            Label("从相册选择图片", systemImage: "photo.on.rectangle")
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(Color.accentColor.opacity(0.12))
+                .foregroundStyle(Color.accentColor)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .disabled(isBusy || card.isDynamicCard)
+    }
+
+    private var applyButtons: some View {
+        VStack(spacing: 10) {
+            Button {
+                confirmApply = true
+            } label: {
+                Label("应用卡面", systemImage: "checkmark.seal.fill")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 13)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(selectedImage == nil || isBusy || card.isDynamicCard)
+
+            Button {
+                confirmRestore = true
+            } label: {
+                Label("还原原卡面", systemImage: "arrow.uturn.backward")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 11)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!hasBackup || isBusy)
+        }
+    }
+
+    private var hints: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("应用后从多任务强制退出 Wallet，再重新打开即可看到新卡面。", systemImage: "info.circle")
+            Label("卡面修改只影响本地显示，不改变余额或支付凭证。", systemImage: "lock.shield")
+        }
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+    }
+
+    private func loadPhoto(_ item: PhotosPickerItem?) {
+        guard let item else { return }
+        isBusy = true
+        Task {
+            defer { isBusy = false }
+            guard let data = try? await item.loadTransferable(type: Data.self),
+                  let image = ImageEngine.safeImageFromData(data, maxDimension: 2560) else {
+                alert = AlertItem(title: "无法读取图片", message: "请换一张图片，或先把图片下载到相册。")
+                return
+            }
+            cropSource = image
+            showCrop = true
+        }
+    }
+
+    private func apply() {
+        guard !card.isDynamicCard else {
+            alert = AlertItem(title: "不支持", message: "Apple Card 使用动态渲染，无法用静态图替换卡面。")
+            return
+        }
+        guard let selectedImage else { return }
+        isBusy = true
+        Task {
+            let (ok, message) = await service.apply(cardID: card.id, image: selectedImage)
+            isBusy = false
+            if ok {
+                backupKnown = true
+                currentImage = await service.preview(cardID: card.id, highQuality: true)
+                alert = AlertItem(title: "已应用", message: message + "。\n\n请从多任务强制退出 Wallet 再重新打开。")
+            } else {
+                alert = AlertItem(title: "应用失败", message: message)
+            }
+        }
+    }
+
+    private func restore() {
+        isBusy = true
+        Task {
+            let (ok, message) = await service.restore(cardID: card.id)
+            isBusy = false
+            if ok {
+                currentImage = await service.preview(cardID: card.id, highQuality: true)
+                alert = AlertItem(title: "已还原", message: message + "。\n\n请从多任务强制退出 Wallet 再重新打开。")
+            } else {
+                alert = AlertItem(title: "还原失败", message: message)
+            }
+        }
+    }
+}
+
+struct DisclaimerView: View {
+    @Binding var accepted: Bool
+    var onStart: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirm = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("使用前请阅读").font(.title2.bold())
+                    Text("卡面工坊使用未修补的 iOS 漏洞（hotd0g 沙盒逃逸）修改 Apple Wallet 的本地卡面缓存。它只适用于你自己的设备和你自己的卡片。")
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        bullet("需要侧载；免费开发者签名 7 天后失效。")
+                        bullet("这不是 Apple 官方功能，可能违反 Apple/银行/交通卡服务条款。")
+                        bullet("修改失败可能导致该卡需要重新添加到 Wallet；应用前会自动备份原卡面。")
+                        bullet("卡面文件不影响 Secure Element 中的余额和支付凭证。")
+                        bullet("App 不联网、不上传数据。")
+                    }
+
+                    Toggle("我已了解风险，且仅用于本人设备/本人卡片", isOn: $confirm)
+
+                    Button("开始使用") {
+                        accepted = true
+                        onStart()
+                        dismiss()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!confirm)
+                    .frame(maxWidth: .infinity)
+
+                    Spacer(minLength: 20)
+                }
+                .padding()
+            }
+            .navigationTitle("卡面工坊")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("退出") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func bullet(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "circle.fill")
+                .font(.system(size: 5))
+                .padding(.top, 6)
+            Text(text).font(.subheadline)
+        }
+    }
+}
+
+struct AboutView: View {
+    var body: some View {
+        List {
+            Section("签名身份（排查用）") {
+                LabeledContent("Bundle ID", value: SignatureIdentity.bundleID)
+                LabeledContent("App ID", value: SignatureIdentity.appID)
+                LabeledContent("Team", value: SignatureIdentity.teamID)
+                LabeledContent("get-task-allow", value: SignatureIdentity.getTaskAllow ? "是" : "否")
+
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: SignatureIdentity.statusOK
+                          ? "checkmark.circle.fill" : "xmark.octagon.fill")
+                        .foregroundStyle(SignatureIdentity.statusOK ? Color.green : Color.red)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(SignatureIdentity.statusText)
+                            .font(.subheadline.weight(.semibold))
+                        Text(SignatureIdentity.statusOK
+                             ? "Bundle ID 与 App ID 匹配，且是开发签名。"
+                             : "请用匹配的 App ID/profile 或 wildcard 重签，并使用 Apple Development 开发签名；否则扫描会失败。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Button("复制签名信息") {
+                    UIPasteboard.general.string = SignatureIdentity.diagnosticText
+                }
+            }
+
+            Section("卡面工坊 1.4") {
+                Text("自动发现 Wallet 中的银行卡/交通卡，从相册选择图片，裁剪为 1536×969，备份原卡面后写入本地缓存。")
+            }
+            Section("风险") {
+                Text("底层使用 hotd0g 沙盒逃逸（未修补 0-day）。仅限本人设备、本人卡片、个性化用途；不要用于欺诈或未经授权的访问。")
+                Text("卡面文件不在 pass 签名 manifest 中，因此替换不会触发 SHA1/签名校验；但 Wallet 可能在后续更新时重新下载官方卡面。")
+            }
+            Section("官方替代") {
+                Text("北京、上海、广州、西安、苏州、长沙等城市的交通卡可通过当地交通卡 App 免费更换卡面；银行卡目前没有官方自定义入口。")
+            }
+            Section("开源与许可") {
+                Text("hotd0g：Simon Münch（lostfnm），GPL-3.0。")
+                Text("裁剪组件参考 AirCard-iOS（Mak5er），MIT。")
+                Text("本 App 仅本地运行，不联网。")
+            }
+            Section {
+                Text(AppVersion.authorLine)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("关于")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}

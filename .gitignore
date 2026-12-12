@@ -1,0 +1,14 @@
+.DS_Store
+build/
+DerivedData/
+*.xcresult
+xcuserdata/
+*.xcuserstate
+*.ipa
+*.mobileprovision
+*.p12
+*.cer
+*.pem
+WalletBackup/
+test-artifacts/
+*.cardfacebackup

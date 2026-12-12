@@ -1,0 +1,127 @@
+# CardFace Studio（卡面工坊）
+
+A personal iOS app for customizing Apple Wallet card artwork on **your own device and your own cards**.
+
+> **Research / exploit project — not an App Store app.**
+> This project uses the public hotd0g sandbox escape (an unpatched iOS 0-day at the time of writing) to modify Wallet's local card-art cache. It is not affiliated with Apple. Use only on devices and cards you own; back up your card art; use at your own risk. Do not use it for fraud, unauthorized access, or bypassing payment controls.
+
+Author: **banbo** · Version **1.4 (Build 6)** · Tested on **iPhone 18 Pro, iOS 27.2.1**.
+
+---
+
+## Features
+
+- Automatically discover payment cards and transit cards in Wallet.
+- Preview the current card art.
+- Pick a photo, crop it to the card aspect ratio (1536×969), and apply it.
+- Back up the original art before the first write; preserve it across repeated applies.
+- Versioned snapshots: every subsequent apply saves the current art to a timestamped snapshot before writing.
+- Restore the original or any snapshot; restore all originals.
+- Backup manager: list, export/import a `.cardfacebackup` archive, delete backups/snapshots.
+- Batch apply: select multiple cards and apply one image to all of them.
+- Size adaptation: read the card's existing @2x/@3x sizes and render at those dimensions.
+- Signature preflight: warn when the app is not Apple-Development-signed or the App ID does not match the bundle ID.
+- No network access; backups stay in the app sandbox.
+
+---
+
+## Requirements
+
+- macOS with Xcode 26.3+ and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`)
+- An iPhone with developer mode enabled
+- **Your own Apple ID** with an **Apple Development** signing identity
+- A free account works, but is limited to 3 apps per device and 7-day profiles
+
+See [SIGNING.md](SIGNING.md) for the signing rules. In short:
+
+- App ID must match the app's bundle ID (or use a wildcard App ID);
+- `get-task-allow` must be true;
+- install standalone; do **not** use LiveContainer;
+- Ad Hoc / Distribution / enterprise profiles are rejected by the VoiceShortcuts service.
+
+---
+
+## Build
+
+```bash
+xcodegen generate
+
+xcodebuild \
+  -project CardFace.xcodeproj \
+  -scheme CardFace \
+  -sdk iphoneos \
+  -configuration Release \
+  -destination 'generic/platform=iOS' \
+  -derivedDataPath build \
+  DEVELOPMENT_TEAM=<YOUR_TEAM_ID> \
+  -allowProvisioningUpdates build
+```
+
+Then install `build/Build/Products/Release-iphoneos/CardFace.app` to your device with Xcode or `devicectl`.
+
+The default bundle identifier is `com.example.cardface`; change it to a unique ID under your team, or let Xcode automatic signing create the App ID.
+
+---
+
+## Usage
+
+1. Open the app, read the risk notice, and accept.
+2. Wait for the scan (usually <1s on iOS 27.2.1; can take 10–20s if the fast path falls back).
+3. Select a card, choose an image, crop, and apply.
+4. Force-quit Wallet from the app switcher, then reopen it to see the new artwork.
+5. To revert: open the card or Backup Manager and restore the original/snapshot.
+
+The first apply stores the original artwork. Later applies create snapshots. Test on a low-risk card and restore it afterward.
+
+---
+
+## Repository layout
+
+```text
+CardFace/
+  CardFaceApp.swift
+  ContentView.swift
+  WalletService.swift
+  Models.swift
+  ImageEngine.swift
+  SignatureIdentity.swift
+  BackupManagerView.swift
+  BatchApplyView.swift
+  CardPhotoCropView.swift
+  WalletBridge.h/.m          # hotd0g-derived sandbox-escape bridge
+  Assets.xcassets/
+project.yml                  # XcodeGen project definition
+SIGNING.md
+LICENSE                      # GPL-3.0 (hotd0g)
+LICENSE-AirCard-MIT          # MIT (crop component)
+THIRD_PARTY_NOTICES.md
+```
+
+The repository does **not** contain signed IPAs, provisioning profiles, device UDIDs, or card backups.
+
+---
+
+## How it works (brief)
+
+- The hotd0g bridge obtains a sandbox extension for `/var/mobile/Library/Passes/Cards` via `siriactionsd` and the LocalStorage FileProvider `fid=<inode>` path.
+- Payment/transit card art is stored in `<cardID>.pkpass/` as `cardBackgroundCombined@2x.png`, `@3x.png`, `cardBackgroundCombined.pdf`, etc.
+- These local art files are not listed in the signed `manifest.json`; replacing them and invalidating `<cardID>.cache` makes Wallet re-render the card.
+- The app backs up the current art before writing and verifies/rolls back on failure.
+
+---
+
+## Security, privacy, and legal
+
+- The underlying exploit is unpatched at the time of writing and may be fixed in a future iOS release.
+- The app does not contain network code and does not upload data.
+- Card art changes do not change Secure Element credentials or balances, but an unsupported modification can require re-adding a card. Keep backups.
+- Use only on your own devices and cards. You are responsible for complying with Apple, bank, and transit-card terms.
+- No warranty; use at your own risk.
+
+---
+
+## Credits and license
+
+- **hotd0g** by Simon Münch (lostfnm), GPL-3.0: <https://github.com/lostfnm/hotd0g>
+- Crop component adapted from **AirCard-iOS** (Mak5er), MIT: <https://github.com/Mak5er/AirCard-iOS>
+- CardFace Studio by **banbo**, distributed under GPL-3.0 because it includes the hotd0g-derived bridge.
