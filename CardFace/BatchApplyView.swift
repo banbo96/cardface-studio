@@ -80,7 +80,7 @@ struct BatchApplyView: View {
                     ContentUnavailableView(
                         "还没有卡片",
                         systemImage: "creditcard",
-                        description: Text("先回主列表扫描 Wallet 卡片。")
+                        description: Text("先回主列表扫描 钱包卡片。")
                     )
                 }
             }
@@ -255,7 +255,7 @@ struct BatchApplyView: View {
     @ViewBuilder
     private func imageMenu(_ card: WalletCard) -> some View {
         Button("从相册选择") { beginPicking(card.id, photos: true) }
-        Button("从文件 App 选择") { beginPicking(card.id, photos: false) }
+        Button("从“文件”选择") { beginPicking(card.id, photos: false) }
         if images[card.id] != nil {
             Button("移除图片", role: .destructive) {
                 images.removeValue(forKey: card.id)
@@ -360,7 +360,7 @@ struct BatchApplyView: View {
             } else if outcome.results.allSatisfy({ $0.ok }) && !outcome.rolledBack {
                 alert = AlertItem(
                     title: "已应用",
-                    message: "\(outcome.results.count) 张卡已写入各自选择的卡面。请强制退出 Wallet 后重新打开。"
+                    message: "\(outcome.results.count) 张卡已写入各自选择的卡面。请强制退出钱包 后重新打开。"
                 )
             } else {
                 let failures = outcome.results.filter { !$0.ok }

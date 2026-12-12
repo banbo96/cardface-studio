@@ -79,7 +79,7 @@ struct HistoryView: View {
                     .clipShape(Capsule())
             }
             Text(record.action).font(.subheadline)
-            Text(record.date.formatted(date: .abbreviated, time: .shortened))
+            Text(AppFormat.dateTime(record.date))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
             if let message = record.message, !message.isEmpty {
@@ -91,7 +91,7 @@ struct HistoryView: View {
                 Button {
                     alert = AlertItem(
                         title: "还原到这个快照？",
-                        message: "将把「\(record.cardName)」还原到 \(record.date.formatted(date: .abbreviated, time: .shortened)) 的卡面。还原前会自动保存当前卡面。",
+                        message: "将把「\(record.cardName)」还原到 \(AppFormat.dateTime(record.date)) 的卡面。还原前会自动保存当前卡面。",
                         actionTitle: "确认还原",
                         destructive: true,
                         action: { restore(record) }
@@ -116,7 +116,7 @@ struct HistoryView: View {
             alert = AlertItem(
                 title: outcome.ok ? "已还原" : "还原失败",
                 message: outcome.ok
-                    ? outcome.message + "。请强制退出 Wallet 后重新打开。"
+                    ? outcome.message + "。请强制退出钱包 后重新打开。"
                     : outcome.message
             )
         }

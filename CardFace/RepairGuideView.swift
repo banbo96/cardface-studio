@@ -9,8 +9,8 @@ struct RepairGuideView: View {
         List {
             Section("当前状态") {
                 LabeledContent("签名", value: SignatureIdentity.statusText)
-                LabeledContent("Bundle ID", value: SignatureIdentity.bundleID)
-                LabeledContent("App ID", value: SignatureIdentity.appID)
+                LabeledContent("应用标识（Bundle ID）", value: SignatureIdentity.bundleID)
+                LabeledContent("签名 App ID", value: SignatureIdentity.appID)
                 LabeledContent("扫描状态", value: service.status)
                 if let error = service.errorMessage, !error.isEmpty {
                     Text(error)
@@ -23,9 +23,9 @@ struct RepairGuideView: View {
             Section("按失败原因处理") {
                 guide(
                     title: "签名身份不匹配",
-                    symptom: "提示 Bundle ID 与 App ID 不匹配，或 XPC 直接 4097。",
+                    symptom: "提示 应用标识与签名 App ID 不匹配，或 XPC 直接 4097。",
                     steps: [
-                        "确认 IPA 的 CFBundleIdentifier 与签名 profile 的 App ID 一致。",
+                        "确认 IPA 的 CFBundleIdentifier 与签名描述文件的 App ID 一致。",
                         "不一致时用 scripts/set-bundle-id.sh 改一份 IPA 副本，不要改工程默认值。",
                         "重签后确认 application-identifier 为 TEAM.<bundleID>。",
                         "匹配的 Ad Hoc 可先尝试；仍失败请改用 Apple Development。"
@@ -33,10 +33,10 @@ struct RepairGuideView: View {
                 )
 
                 guide(
-                    title: "siriactionsd 4097 / no reply",
+                    title: "连接中断（4097 / 无响应）",
                     summary: "XPC 连接被中断或复用了死连接。",
                     steps: [
-                        "强退本 App，再重新打开。",
+                        "强退本应用，再重新打开。",
                         "重启手机，清掉卡住的 siriactionsd 状态。",
                         "确认签名身份匹配，且没有使用 LiveContainer。",
                         "仍失败时运行一键体检，查看写入探针阶段。"
@@ -45,11 +45,11 @@ struct RepairGuideView: View {
 
                 guide(
                     title: "无法取得 Passes 权限",
-                    symptom: "grant / bookmark 阶段失败，无法读写 Wallet 卡面目录。",
+                    symptom: "授权 / 书签阶段失败，无法读写 钱包卡面目录。",
                     steps: [
-                        "确认 App 是独立安装，不是 LiveContainer guest。",
-                        "确认 profile 的 App ID 与 Bundle ID 匹配。",
-                        "强退 App、重启手机后再试。",
+                        "确认 应用是独立安装，不是 LiveContainer guest。",
+                        "确认描述文件的签名 App ID 与应用标识匹配。",
+                        "强退应用、重启手机后再试。",
                         "如果写入探针也失败，可能是系统已修补 hotd0g。"
                     ]
                 )
@@ -60,7 +60,7 @@ struct RepairGuideView: View {
                     steps: [
                         "在备份管理里删除不完整快照，保留原始备份。",
                         "先应用一次原图生成完整备份。",
-                        "不要手动修改 WalletBackup 内的文件。",
+                        "不要手动修改备份目录（WalletBackup）内的文件。",
                         "导入失败时确认文件未损坏，且小于 256MB。"
                     ]
                 )
@@ -80,7 +80,7 @@ struct RepairGuideView: View {
                     title: "动态卡面 / 不支持",
                     summary: "Apple Card、Apple Cash 等使用动态渲染。",
                     steps: [
-                        "这类卡不能替换静态卡面，App 会禁用应用按钮。",
+                        "这类卡不能替换静态卡面，应用会禁用应用按钮。",
                         "请选择普通银行卡或交通卡。",
                         "不要尝试强制写入动态卡缓存。"
                     ]
@@ -98,7 +98,7 @@ struct RepairGuideView: View {
             }
 
             Section("说明") {
-                Text("修复向导只提供排查步骤，不会自动修改系统或 Wallet 文件。")
+                Text("修复向导只提供排查步骤，不会自动修改系统或钱包文件。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

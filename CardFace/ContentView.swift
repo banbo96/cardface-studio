@@ -103,7 +103,7 @@ struct ContentView: View {
                         ContentUnavailableView(
                             "还没有可更换的卡片",
                             systemImage: "creditcard",
-                            description: Text("确认 Wallet 里已有银行卡或交通卡，然后点右上角刷新。")
+                            description: Text("确认钱包里已有银行卡或交通卡，然后点右上角刷新。")
                         )
                     }
                 } else if filteredBankCards.isEmpty && filteredTransitCards.isEmpty
@@ -120,7 +120,7 @@ struct ContentView: View {
                 if let error = service.errorMessage {
                     Section("错误") {
                         Text(error).font(.footnote).foregroundStyle(.red)
-                        Text("扫描失败时请到“关于”页检查签名身份：Bundle ID 必须与 App ID 匹配；匹配的 Ad Hoc 可先尝试，若失败请改用 Apple Development。")
+                        Text("扫描失败时请到“关于”页检查签名身份：应用标识必须与签名 App ID 匹配；匹配的 Ad Hoc 可先尝试，若失败请改用 Apple Development。")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                         if !service.log.isEmpty {
@@ -159,7 +159,7 @@ struct ContentView: View {
                 }
 
                 Section {
-                    Text("卡面文件只影响 Wallet 的本地显示缓存，不涉及 Secure Element 里的余额或支付凭证。")
+                    Text("卡面文件只影响钱包的本地显示缓存，不涉及 Secure Element 里的余额或支付凭证。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } footer: {
@@ -228,7 +228,7 @@ struct ContentView: View {
                 Button("取消", role: .cancel) {}
             } message: {
                 Text(SignatureIdentity.statusText +
-                     "\n\nIPA 的 Bundle ID 必须与签名 profile 的 App ID 一致（或使用 wildcard）。请先用 scripts/set-bundle-id.sh 改 IPA，再重新签名。\n\n匹配的 Ad Hoc 签名也可尝试；Apple Development 更稳。不要用 LiveContainer。")
+                     "\n\nIPA 的应用标识（Bundle ID）必须与签名描述文件（profile）的 App ID 一致（或使用通配符）。请先用 scripts/set-bundle-id.sh 改 IPA，再重新签名。\n\n匹配的 Ad Hoc 签名也可尝试；Apple Development 更稳。不要用 LiveContainer。")
             }
         }
     }
@@ -268,7 +268,7 @@ struct CardRow: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 7).fill(Color.secondary.opacity(0.12))
                 if let image {
-                    Image(uiImage: image).resizable().scaledToFill()
+                    Image(uiImage: image).resizable().scaledToFill().accessibilityHidden(true)
                 } else {
                     Image(systemName: card.isTransit ? "tram.fill" : "creditcard.fill")
                         .foregroundStyle(.secondary)
@@ -295,6 +295,8 @@ struct CardRow: View {
             }
             Spacer(minLength: 0)
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(card.name)，\(card.organization)，\(card.hasBackup ? "有备份" : "无备份")")
         .task(id: service.thumbnailRevision) {
             image = await service.thumbnail(cardID: card.id)
         }
@@ -344,7 +346,7 @@ struct CardRow: View {
             alert = AlertItem(
                 title: outcome.ok ? "已还原" : "还原失败",
                 message: outcome.ok
-                    ? outcome.message + "。请强制退出 Wallet 后重新打开。"
+                    ? outcome.message + "。请强制退出钱包 后重新打开。"
                     : outcome.message
             )
         }
@@ -538,7 +540,7 @@ struct CardDetailView: View {
                 .aspectRatio(1536.0 / 969.0, contentMode: .fit)
                 .overlay {
                     if let image {
-                        Image(uiImage: image).resizable().scaledToFill()
+                        Image(uiImage: image).resizable().scaledToFill().accessibilityLabel(title)
                     } else if !loaded {
                         VStack(spacing: 8) {
                             ProgressView()
@@ -576,7 +578,7 @@ struct CardDetailView: View {
             Button {
                 showFileImporter = true
             } label: {
-                Label("从文件 App 选择", systemImage: "folder")
+                Label("从“文件”选择", systemImage: "folder")
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
                     .background(Color.secondary.opacity(0.10))
@@ -604,7 +606,7 @@ struct CardDetailView: View {
             Button {
                 alert = AlertItem(
                     title: "应用新卡面？",
-                    message: "目标尺寸：\(artSizeText)（@3x）\n写入变体：\(variantText)\n原始备份：\(hasBackup ? "已有" : "首次应用时创建")\n\n首次应用会把原卡面备份到 App 沙盒；重复应用不会覆盖原始备份。应用后需要强制退出 Wallet 再打开。",
+                    message: "目标尺寸：\(artSizeText)（@3x）\n写入变体：\(variantText)\n原始备份：\(hasBackup ? "已有" : "首次应用时创建")\n\n首次应用会把原卡面备份到应用沙盒；重复应用不会覆盖原始备份。应用后需要强制退出钱包再打开。",
                     actionTitle: "备份原图并应用",
                     action: { apply() }
                 )
@@ -619,7 +621,7 @@ struct CardDetailView: View {
             Button {
                 alert = AlertItem(
                     title: "还原原卡面？",
-                    message: "将从 App 沙盒的原始备份恢复这张卡的卡面。",
+                    message: "将从应用沙盒的原始备份恢复这张卡的卡面。",
                     actionTitle: "还原",
                     destructive: true,
                     action: { restore() }
@@ -648,12 +650,12 @@ struct CardDetailView: View {
 
     private var hints: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("应用后从多任务强制退出 Wallet，再重新打开即可看到新卡面。", systemImage: "info.circle")
+            Label("应用后从多任务强制退出钱包，再重新打开即可看到新卡面。", systemImage: "info.circle")
             Label("卡面修改只影响本地显示，不改变余额或支付凭证。", systemImage: "lock.shield")
             Button {
                 openWallet()
             } label: {
-                Label("打开 Wallet", systemImage: "wallet.pass")
+                Label("打开钱包", systemImage: "wallet.pass")
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
             }
@@ -732,7 +734,7 @@ struct CardDetailView: View {
             if outcome.ok {
                 backupKnown = true
                 currentImage = await service.preview(cardID: card.id, highQuality: true)
-                alert = AlertItem(title: "已应用", message: outcome.message + "。\n\n请从多任务强制退出 Wallet 再重新打开。")
+                alert = AlertItem(title: "已应用", message: outcome.message + "。\n\n请从多任务强制退出钱包 再重新打开。")
             } else {
                 alert = AlertItem(title: "应用失败", message: outcome.message)
             }
@@ -746,7 +748,7 @@ struct CardDetailView: View {
             isBusy = false
             if outcome.ok {
                 currentImage = await service.preview(cardID: card.id, highQuality: true)
-                alert = AlertItem(title: "已还原", message: outcome.message + "。\n\n请从多任务强制退出 Wallet 再重新打开。")
+                alert = AlertItem(title: "已还原", message: outcome.message + "。\n\n请从多任务强制退出钱包 再重新打开。")
             } else {
                 alert = AlertItem(title: "还原失败", message: outcome.message)
             }
@@ -760,7 +762,7 @@ struct CardDetailView: View {
             isBusy = false
             if outcome.ok {
                 currentImage = await service.preview(cardID: card.id, highQuality: true)
-                alert = AlertItem(title: "已撤销还原", message: outcome.message + "。\n\n请从多任务强制退出 Wallet 再重新打开。")
+                alert = AlertItem(title: "已撤销还原", message: outcome.message + "。\n\n请从多任务强制退出钱包 再重新打开。")
             } else {
                 alert = AlertItem(title: "撤销失败", message: outcome.message)
             }
@@ -780,14 +782,14 @@ struct DisclaimerView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("使用前请阅读").font(.title2.bold())
-                    Text("卡面工坊使用未修补的 iOS 漏洞（hotd0g 沙盒逃逸）修改 Apple Wallet 的本地卡面缓存。它只适用于你自己的设备和你自己的卡片。")
+                    Text("卡面工坊使用未修补的 iOS 漏洞（hotd0g 沙盒逃逸）修改 Apple 钱包的本地卡面缓存。它只适用于你自己的设备和你自己的卡片。")
 
                     VStack(alignment: .leading, spacing: 8) {
                         bullet("需要侧载；免费开发者签名 7 天后失效。")
                         bullet("这不是 Apple 官方功能，可能违反 Apple/银行/交通卡服务条款。")
-                        bullet("修改失败可能导致该卡需要重新添加到 Wallet；应用前会自动备份原卡面。")
+                        bullet("修改失败可能导致该卡需要重新添加到钱包；应用前会自动备份原卡面。")
                         bullet("卡面文件不影响 Secure Element 中的余额和支付凭证。")
-                        bullet("App 不联网、不上传数据。")
+                        bullet("本应用不联网、不上传数据。")
                     }
 
                     Toggle("我已了解风险，且仅用于本人设备/本人卡片", isOn: $confirm)
@@ -885,21 +887,21 @@ struct AboutView: View {
     private var signatureDetail: String {
         switch SignatureIdentity.statusLevel {
         case .ok:
-            return "Bundle ID 与 App ID 匹配，且是开发签名。"
+            return "应用标识与签名 App ID 匹配，且是开发签名。"
         case .warning:
-            return "Bundle ID 与 App ID 已匹配；Ad Hoc 签名可先尝试扫描。若扫描失败，请改用 Apple Development。"
+            return "应用标识与签名 App ID 已匹配；Ad Hoc 签名可先尝试扫描。若扫描失败，请改用 Apple Development。"
         case .error:
-            return "Bundle ID 与 App ID 不匹配，扫描会失败。请改 IPA 的 Bundle ID（或使用 wildcard）后重新签名。"
+            return "应用标识与签名 App ID 不匹配，扫描会失败。请改 IPA 的应用标识（Bundle ID）或使用通配符后重新签名。"
         }
     }
 
     var body: some View {
         List {
             Section("签名身份（排查用）") {
-                LabeledContent("Bundle ID", value: SignatureIdentity.bundleID)
-                LabeledContent("App ID", value: SignatureIdentity.appID)
-                LabeledContent("Team", value: SignatureIdentity.teamID)
-                LabeledContent("get-task-allow", value: SignatureIdentity.getTaskAllow ? "是" : "否")
+                LabeledContent("应用标识（Bundle ID）", value: SignatureIdentity.bundleID)
+                LabeledContent("签名 App ID", value: SignatureIdentity.appID)
+                LabeledContent("团队 ID", value: SignatureIdentity.teamID)
+                LabeledContent("调试权限", value: SignatureIdentity.getTaskAllow ? "是" : "否")
 
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: signatureIcon)
@@ -953,19 +955,19 @@ struct AboutView: View {
             }
 
             Section("卡面工坊 \(AppVersion.short)") {
-                Text("自动发现 Wallet 中的银行卡/交通卡，从相册选择图片，裁剪为 1536×969，备份原卡面后写入本地缓存。")
+                Text("自动发现钱包中的银行卡/交通卡，从相册选择图片，裁剪为 1536×969，备份原卡面后写入本地缓存。")
             }
             Section("风险") {
                 Text("底层使用 hotd0g 沙盒逃逸（未修补 0-day）。仅限本人设备、本人卡片、个性化用途；不要用于欺诈或未经授权的访问。")
-                Text("卡面文件不在 pass 签名 manifest 中，因此替换不会触发 SHA1/签名校验；但 Wallet 可能在后续更新时重新下载官方卡面。")
+                Text("卡面文件不在 pass 签名清单中，因此替换不会触发 SHA1/签名校验；但钱包应用可能在后续更新时重新下载官方卡面。")
             }
             Section("官方替代") {
-                Text("北京、上海、广州、西安、苏州、长沙等城市的交通卡可通过当地交通卡 App 免费更换卡面；银行卡目前没有官方自定义入口。")
+                Text("北京、上海、广州、西安、苏州、长沙等城市的交通卡可通过当地交通卡应用免费更换卡面；银行卡目前没有官方自定义入口。")
             }
             Section("开源与许可") {
                 Text("hotd0g：Simon Münch（lostfnm），GPL-3.0。")
                 Text("裁剪组件参考 AirCard-iOS（Mak5er），MIT。")
-                Text("本 App 仅本地运行，不联网。")
+                Text("本应用仅本地运行，不联网。")
             }
             Section {
                 Text(AppVersion.authorLine)

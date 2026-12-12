@@ -27,6 +27,7 @@ private struct BackupThumbnailView: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 7))
+        .accessibilityHidden(true)
         .task(id: entry.id) {
             image = await service.backupThumbnail(for: entry)
         }
@@ -121,7 +122,7 @@ struct BackupManagerView: View {
                     Button("还原全部原始卡面") {
                         alert = .confirm(
                             "还原全部原始卡面？",
-                            "将把每张卡的本地卡面还原为 App 沙盒里的原始备份。需要强制退出 Wallet 才会刷新。",
+                            "将把每张卡的本地卡面还原为 应用沙盒里的原始备份。需要强制退出钱包 才会刷新。",
                             "还原全部"
                         ) { restoreAll() }
                     }
@@ -145,7 +146,7 @@ struct BackupManagerView: View {
             isPresented: $showExporter,
             document: exportDocument,
             contentType: .data,
-            defaultFilename: "CardFace-Backups.cardfacebackup"
+            defaultFilename: "卡面工坊-备份.cardfacebackup"
         ) { result in
             switch result {
             case .success:
@@ -267,7 +268,7 @@ struct BackupManagerView: View {
                     .foregroundStyle(.secondary)
             }
             if let modified = entry.modified {
-                Text(modified.formatted(date: .abbreviated, time: .shortened))
+                Text(AppFormat.dateTime(modified))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -306,7 +307,7 @@ struct BackupManagerView: View {
                 Button("删除备份", role: .destructive) {
                     alert = .confirm(
                         "删除这个备份？",
-                        "删除后无法从 App 内还原这张卡的原始卡面；已应用的卡面不会自动改变。",
+                        "删除后无法从 应用内还原这张卡的原始卡面；已应用的卡面不会自动改变。",
                         "删除备份"
                     ) { deleteEntry(entry) }
                 }
@@ -320,7 +321,7 @@ struct BackupManagerView: View {
                     ForEach(entry.versions) { version in
                         HStack(spacing: 8) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(version.modified?.formatted(date: .abbreviated, time: .shortened) ?? version.id)
+                                Text(version.modified.map(AppFormat.dateTime) ?? version.id)
                                     .font(.subheadline)
                                 Text("\(version.fileCount) 个文件 · \(ByteCountFormatter.string(fromByteCount: Int64(version.totalSize), countStyle: .file))")
                                     .font(.caption2)
@@ -384,7 +385,7 @@ struct BackupManagerView: View {
             isWorking = false
             alert = BackupAlert(
                 title: outcome.ok ? "已还原" : "还原失败",
-                message: outcome.ok ? outcome.message + "。请强制退出 Wallet 后重新打开。" : outcome.message
+                message: outcome.ok ? outcome.message + "。请强制退出钱包 后重新打开。" : outcome.message
             )
             reload()
         }
@@ -410,7 +411,7 @@ struct BackupManagerView: View {
             if failures.isEmpty {
                 alert = BackupAlert(
                     title: "已还原全部",
-                    message: "\(success) 张卡已恢复原始卡面。请强制退出 Wallet 后重新打开。"
+                    message: "\(success) 张卡已恢复原始卡面。请强制退出钱包 后重新打开。"
                 )
             } else {
                 alert = BackupAlert(
@@ -433,7 +434,7 @@ struct BackupManagerView: View {
             isWorking = false
             alert = BackupAlert(
                 title: outcome.ok ? "已还原快照" : "还原失败",
-                message: outcome.ok ? outcome.message + "。请强制退出 Wallet 后重新打开。" : outcome.message
+                message: outcome.ok ? outcome.message + "。请强制退出钱包 后重新打开。" : outcome.message
             )
             reload()
         }
@@ -446,7 +447,7 @@ struct BackupManagerView: View {
             isWorking = false
             alert = BackupAlert(
                 title: outcome.ok ? "已还原" : "还原失败",
-                message: outcome.ok ? outcome.message + "。请强制退出 Wallet 后重新打开。" : outcome.message
+                message: outcome.ok ? outcome.message + "。请强制退出钱包 后重新打开。" : outcome.message
             )
             reload()
         }

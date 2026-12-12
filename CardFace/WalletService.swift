@@ -233,7 +233,7 @@ final class WalletService: ObservableObject {
         let probeStage = probe.str("stage")
         let probeErrors = probe["errors"] as? [String] ?? []
         items.append(HealthCheckItem(
-            title: "Wallet 写入探针",
+            title: "钱包写入探针",
             status: probeOK ? .ok : .error,
             detail: probeOK
                 ? "写入/读取/删除探针成功"
@@ -262,13 +262,13 @@ final class WalletService: ObservableObject {
         guard !isScanning else { return }
         isScanning = true
         errorMessage = nil
-        status = "正在连接 Wallet / 扫描卡片…"
+        status = "正在连接钱包 / 扫描卡片…"
         let scanStart = Date()
 
         queue.async {
             // Always reconnect: a previous siriactionsd interruption can leave a
             // dead NSXPCConnection cached, making every retry fail with 4097.
-            DispatchQueue.main.async { self.status = "正在连接 Wallet…" }
+            DispatchQueue.main.async { self.status = "正在连接钱包…" }
             hd_forget_connection()
             var raw = hd_wallet_list_cards()
             var dict = raw as? [AnyHashable: Any] ?? [:]
@@ -1162,16 +1162,16 @@ final class WalletService: ObservableObject {
         let base = raw.isEmpty ? (detail.isEmpty ? "扫描失败" : detail) : raw
 
         if !SignatureIdentity.canScan {
-            return "签名身份不匹配：\(SignatureIdentity.statusText)\n请把 IPA 的 Bundle ID 改成签名 profile 的 App ID（或使用 wildcard）后重新签名。匹配的 Ad Hoc 也可尝试；Apple Development 更稳。不要用 LiveContainer。\n\n\(base)"
+            return "签名身份不匹配：\(SignatureIdentity.statusText)\n请把 IPA 的应用标识（Bundle ID）改成签名描述文件的 App ID（或使用通配符）后重新签名。匹配的 Ad Hoc 也可尝试；Apple Development 更稳。不要用 LiveContainer。\n\n\(base)"
         }
 
         let combined = (raw + " " + detail + " " + stage).lowercased()
         if combined.contains("4097") || combined.contains("no reply") ||
             combined.contains("interrupt") || combined.contains("carrier") {
-            return "siriactionsd 连接被中断/不可用。\n请强退 App、重启手机后再试；确认 Bundle ID 与 App ID 匹配且独立安装；Ad Hoc 可先尝试，仍失败请换 Apple Development。\n\n\(base)"
+            return "siriactionsd 连接被中断/不可用。\n请强退应用、重启手机后再试；确认应用标识与签名 App ID 匹配且独立安装；Ad Hoc 可先尝试，仍失败请换 Apple Development。\n\n\(base)"
         }
         if stage.contains("grant") {
-            return "无法取得 Wallet 文件访问权限。\n漏洞可能已被修补，或签名/系统状态异常。\n\n\(base)"
+            return "无法取得钱包文件访问权限。\n漏洞可能已被修补，或签名/系统状态异常。\n\n\(base)"
         }
         return base
     }

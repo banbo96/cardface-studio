@@ -54,19 +54,19 @@ enum SignatureIdentity {
         case .ok:
             return "签名身份正常（开发签名）"
         case .warning:
-            return "App ID 已匹配（Ad Hoc/非开发签名，可尝试扫描）"
+            return "签名 App ID 已匹配（Ad Hoc/非开发签名，可尝试扫描）"
         case .error:
-            return "Bundle ID 与 App ID 不匹配"
+            return "应用标识与签名 App ID 不匹配"
         }
     }
 
     static var diagnosticText: String {
         """
-        Bundle ID: \(bundleID)
-        App ID: \(appID)
-        Team: \(teamID)
-        get-task-allow: \(getTaskAllow ? "是" : "否")
-        Bundle/App ID 匹配: \(appIDMatchesBundle ? "是" : "否")
+        应用标识（Bundle ID）: \(bundleID)
+        签名 App ID: \(appID)
+        团队 ID: \(teamID)
+        调试权限: \(getTaskAllow ? "是" : "否")
+        标识匹配: \(appIDMatchesBundle ? "是" : "否")
         可扫描: \(canScan ? "是" : "否")
         状态: \(statusText)
         """

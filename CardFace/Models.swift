@@ -135,8 +135,18 @@ enum AppVersion {
     static var build: String {
         Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
     }
-    static var display: String { "v\(short) (Build \(build))" }
+    static var display: String { "v\(short)（构建 \(build)）" }
     static var authorLine: String { "作者：banbo · \(display)" }
+}
+
+enum AppFormat {
+    static func dateTime(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.timeZone = .current
+        formatter.dateFormat = "yyyy年M月d日 HH:mm"
+        return formatter.string(from: date)
+    }
 }
 
 struct BackupVersion: Identifiable {
