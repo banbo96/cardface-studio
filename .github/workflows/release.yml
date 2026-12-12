@@ -119,4 +119,5 @@ jobs:
           files: |
             dist/*.ipa
             dist/*.sha256
+            simulator-smoke.png
           fail_on_unmatched_files: true
