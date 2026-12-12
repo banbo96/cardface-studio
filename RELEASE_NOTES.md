@@ -34,9 +34,10 @@
 ## 要求
 
 - iPhone，已在 **iPhone 18 Pro / iOS 27.2.1** 上实测；
-- 自己的 Apple ID + 匹配的签名 profile；
+- 匹配的签名身份：自己的 Apple ID 开发签名，或 App ID 匹配的 Ad Hoc profile；
 - **硬性要求：profile App ID 与 bundle ID 匹配（或 wildcard）**；
 - 推荐 Apple Development（`get-task-allow=true`）；匹配的 Ad Hoc 已实测可用，失败再换开发签名；
+- **没有开发者后台权限、只有购买的固定 Ad Hoc 证书/profile**：无法保留原 Bundle ID；需让卖家换 wildcard/匹配 profile，或改用开发签名，或改一份 IPA 副本的 Bundle ID（详见 `SIGNING.md`）；
 - 独立安装，不要用 LiveContainer；
 - 免费账号限制：每台设备 3 个 App、7 天有效。
 
