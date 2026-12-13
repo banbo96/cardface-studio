@@ -160,6 +160,9 @@ struct ContentView: View {
             .refreshable { await service.scanAsync() }
             .navigationTitle("卡面工坊")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink { AboutView() } label: { Image(systemName: "info.circle") }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         if !acceptedRisk {
@@ -927,6 +930,15 @@ struct TroubleshootView: View {
                     .foregroundStyle(.secondary)
             }
 
+        }
+        .navigationTitle("故障排查")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct AboutView: View {
+    var body: some View {
+        List {
             Section("卡面工坊 \(AppVersion.short)") {
                 Text("自动发现钱包中的银行卡/交通卡，从相册选择图片，裁剪为 1536×969，备份原卡面后写入本地缓存。")
             }
@@ -957,7 +969,7 @@ struct TroubleshootView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .navigationTitle("故障排查")
+        .navigationTitle("关于")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
