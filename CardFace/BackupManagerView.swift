@@ -92,6 +92,7 @@ struct BackupManagerView: View {
     @State private var exportDocument: BackupDocument?
     @State private var totalBackupBytes: Int64 = 0
     @State private var isLoadingBackups = false
+    @State private var loadGeneration = 0
 
     var body: some View {
         List {
@@ -111,11 +112,11 @@ struct BackupManagerView: View {
                     Button("还原全部原始卡面") {
                         alert = .confirm(
                             "还原全部原始卡面？",
-                            "将把每张卡的本地卡面还原为 应用沙盒里的原始备份。需要强制退出钱包 才会刷新。",
+                            "将把所有已匹配当前扫描的卡还原为应用沙盒里的原始备份；未知备份请单独选择卡片。需要强制退出钱包才会刷新。",
                             "还原全部"
                         ) { restoreAll() }
                     }
-                    .disabled(backups.filter { $0.cardID != nil }.isEmpty || isWorking)
+                    .disabled(backups.filter { $0.isMatched }.isEmpty || isWorking)
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -378,7 +379,7 @@ struct BackupManagerView: View {
     }
 
     private func restoreAll() {
-        let entries = backups.filter { $0.cardID != nil }
+        let entries = backups.filter { $0.isMatched && $0.cardID != nil }
         guard !entries.isEmpty else { return }
         isWorking = true
         Task {
@@ -456,9 +457,12 @@ struct BackupManagerView: View {
     }
 
     private func reload() {
+        loadGeneration += 1
+        let generation = loadGeneration
         isLoadingBackups = true
         Task {
             let entries = await service.loadBackupsAsync()
+            guard generation == loadGeneration else { return }
             backups = entries
             totalBackupBytes = entries.reduce(0) { $0 + Int64($1.totalSizeWithVersions) }
             isLoadingBackups = false

@@ -635,11 +635,12 @@ struct CardDetailView: View {
         isBusy = true
         Task {
             defer { isBusy = false }
-            guard let data = try? await item.loadTransferable(type: Data.self) else {
+            guard let data = try? await item.loadTransferable(type: Data.self),
+                  let image = await decodeImage(data) else {
                 alert = AlertItem(title: "无法读取图片", message: "请换一张图片，或先把图片下载到相册。")
                 return
             }
-            await presentCrop(with: data)
+            await presentCrop(with: image)
         }
     }
 
@@ -656,18 +657,24 @@ struct CardDetailView: View {
             isBusy = true
             Task {
                 defer { isBusy = false }
-                await presentCrop(with: data)
+                guard let image = await decodeImage(data) else {
+                    alert = AlertItem(title: "无法读取图片", message: "请换一张图片，或先把图片下载到相册。")
+                    return
+                }
+                await presentCrop(with: image)
             }
         case .failure(let error):
             alert = AlertItem(title: "无法读取文件", message: error.localizedDescription)
         }
     }
 
-    private func presentCrop(with data: Data) async {
-        guard let image = ImageEngine.safeImageFromData(data, maxDimension: 2560) else {
-            alert = AlertItem(title: "无法读取图片", message: "请换一张图片，或先把图片下载到相册。")
-            return
-        }
+    private func decodeImage(_ data: Data) async -> UIImage? {
+        await Task.detached(priority: .userInitiated) {
+            ImageEngine.safeImageFromData(data, maxDimension: 2560)
+        }.value
+    }
+
+    private func presentCrop(with image: UIImage) async {
         let sizes = await service.artSizes(cardID: card.id)
         cropAspect = sizes.threeX.width / max(sizes.threeX.height, 1)
         cropSource = image

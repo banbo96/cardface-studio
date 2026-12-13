@@ -287,12 +287,13 @@ struct BatchApplyView: View {
         isWorking = true
         Task {
             defer { isWorking = false }
-            guard let data = try? await item.loadTransferable(type: Data.self) else {
+            guard let data = try? await item.loadTransferable(type: Data.self),
+                  let image = await decodeImage(data) else {
                 alert = AlertItem(title: "无法读取图片", message: "请换一张图片，或先把图片下载到相册。")
                 return
             }
             photoItem = nil
-            await presentCrop(with: data, cardID: cardID)
+            await presentCrop(with: image, cardID: cardID)
         }
     }
 
@@ -309,18 +310,24 @@ struct BatchApplyView: View {
             isWorking = true
             Task {
                 defer { isWorking = false }
-                await presentCrop(with: data, cardID: cardID)
+                guard let image = await decodeImage(data) else {
+                    alert = AlertItem(title: "无法读取图片", message: "请换一张图片，或先把图片下载到相册。")
+                    return
+                }
+                await presentCrop(with: image, cardID: cardID)
             }
         case .failure(let error):
             alert = AlertItem(title: "无法读取文件", message: error.localizedDescription)
         }
     }
 
-    private func presentCrop(with data: Data, cardID: String) async {
-        guard let image = ImageEngine.safeImageFromData(data, maxDimension: 2560) else {
-            alert = AlertItem(title: "无法读取图片", message: "请换一张图片，或先把图片下载到相册。")
-            return
-        }
+    private func decodeImage(_ data: Data) async -> UIImage? {
+        await Task.detached(priority: .userInitiated) {
+            ImageEngine.safeImageFromData(data, maxDimension: 2560)
+        }.value
+    }
+
+    private func presentCrop(with image: UIImage, cardID: String) async {
         let sizes = await service.artSizes(cardID: cardID)
         cropTargetSize = sizes.threeX
         cropAspect = sizes.threeX.width / max(sizes.threeX.height, 1)

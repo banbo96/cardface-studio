@@ -386,7 +386,9 @@ final class WalletService: ObservableObject {
         }
 
         guard let full = await preview(cardID: cardID, highQuality: false) else { return nil }
-        let image = ImageEngine.thumbnail(full, size: CGSize(width: 320, height: 202))
+        let image = await Task.detached(priority: .userInitiated) {
+            ImageEngine.thumbnail(full, size: CGSize(width: 320, height: 202))
+        }.value
         if let data = image.pngData() {
             try? FileManager.default.createDirectory(at: thumbnailDirectory,
                                                      withIntermediateDirectories: true)
@@ -410,31 +412,34 @@ final class WalletService: ObservableObject {
         let key = "\(entry.id)-\(entry.modified?.timeIntervalSince1970 ?? 0)" as NSString
         if let cached = backupThumbnailCache.object(forKey: key) { return cached }
         let dir = walletBackupDirectory.appendingPathComponent(entry.id, isDirectory: true)
-        let files = (try? FileManager.default.contentsOfDirectory(
-            at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
-        )) ?? []
-        let preferred = [
-            "cardBackgroundCombined@2x.png",
-            "background@2x.png",
-            "cardBackgroundCombined@3x.png",
-            "background@3x.png"
-        ]
-        var source: URL?
-        for name in preferred {
-            if let match = files.first(where: { $0.lastPathComponent == name }) {
-                source = match
-                break
+        let thumb = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+            let files = (try? FileManager.default.contentsOfDirectory(
+                at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
+            )) ?? []
+            let preferred = [
+                "cardBackgroundCombined@2x.png",
+                "background@2x.png",
+                "cardBackgroundCombined@3x.png",
+                "background@3x.png"
+            ]
+            var source: URL?
+            for name in preferred {
+                if let match = files.first(where: { $0.lastPathComponent == name }) {
+                    source = match
+                    break
+                }
             }
-        }
-        if source == nil {
-            source = files.first {
-                let name = $0.lastPathComponent
-                return name.hasSuffix(".png") && (name.hasPrefix("background") || name.hasPrefix("strip"))
+            if source == nil {
+                source = files.first {
+                    let name = $0.lastPathComponent
+                    return name.hasSuffix(".png") && (name.hasPrefix("background") || name.hasPrefix("strip"))
+                }
             }
-        }
-        guard let source, let data = try? Data(contentsOf: source),
-              let image = UIImage(data: data) else { return nil }
-        let thumb = ImageEngine.thumbnail(image, size: CGSize(width: 172, height: 108))
+            guard let source, let data = try? Data(contentsOf: source),
+                  let image = UIImage(data: data) else { return nil }
+            return ImageEngine.thumbnail(image, size: CGSize(width: 172, height: 108))
+        }.value
+        guard let thumb else { return nil }
         backupThumbnailCache.setObject(thumb, forKey: key)
         return thumb
     }
@@ -471,6 +476,18 @@ final class WalletService: ObservableObject {
         return (CGSize(width: 1024, height: 646), CGSize(width: 1536, height: 969))
     }
 
+    nonisolated private static func encodePNG(_ image: UIImage, size: CGSize) async -> Data? {
+        await Task.detached(priority: .userInitiated) {
+            ImageEngine.resizedPNG(image, size: size)
+        }.value
+    }
+
+    nonisolated private static func encodePDF(_ image: UIImage, size: CGSize) async -> Data? {
+        await Task.detached(priority: .userInitiated) {
+            ImageEngine.pdf(image, size: size)
+        }.value
+    }
+
     func apply(cardID: String, image: UIImage, recordHistory: Bool = true) async -> ApplyOutcome {
         defer { applyStage = nil }
         func fail(_ message: String) -> ApplyOutcome {
@@ -483,19 +500,19 @@ final class WalletService: ObservableObject {
         applyStage = "读取目标尺寸…"
         let sizes = await artSizes(cardID: cardID)
 
-        applyStage = "编码 @2x 卡面…"
+        applyStage = "编码 3x 卡面…"
         await Task.yield()
-        guard let png3x = ImageEngine.resizedPNG(image, size: sizes.threeX) else {
+        guard let png3x = await Self.encodePNG(image, size: sizes.threeX) else {
             return fail("图片编码失败，请换一张图片重试。")
         }
-        applyStage = "编码 @3x 卡面…"
+        applyStage = "编码 2x 卡面…"
         await Task.yield()
-        guard let png2x = ImageEngine.resizedPNG(image, size: sizes.twoX) else {
+        guard let png2x = await Self.encodePNG(image, size: sizes.twoX) else {
             return fail("图片编码失败，请换一张图片重试。")
         }
         applyStage = "生成 PDF 卡面…"
         await Task.yield()
-        guard let pdf = ImageEngine.pdf(image, size: sizes.threeX) else {
+        guard let pdf = await Self.encodePDF(image, size: sizes.threeX) else {
             return fail("图片编码失败，请换一张图片重试。")
         }
 
@@ -613,6 +630,12 @@ final class WalletService: ObservableObject {
             for result in results where !result.ok {
                 recordHistory(cardID: result.cardID, action: "批量更换", ok: false,
                               snapshot: nil, message: result.message)
+            }
+            if !rolledBack {
+                for result in results where result.ok && !result.rolledBack {
+                    recordHistory(cardID: result.cardID, action: "批量更换", ok: false,
+                                  snapshot: nil, message: result.message)
+                }
             }
         }
 
@@ -1221,6 +1244,10 @@ final class WalletService: ObservableObject {
         if lower.contains("write") { return "写入卡面文件失败" }
         if lower.contains("read") { return "读取卡面文件失败" }
         if lower.contains("grant") { return "无法取得钱包文件访问权限" }
+        if lower.contains("permission") || lower.contains("denied") || lower.contains("not permitted") {
+            return "没有文件访问权限"
+        }
+        if lower.contains("no such file") { return "文件不存在" }
         if lower.contains("no-backup") { return "没有可用备份" }
         if lower.contains("no-snapshot") { return "没有可用快照" }
         if lower.contains("no-art-files") { return "没有找到可替换的卡面文件" }
