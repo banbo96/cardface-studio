@@ -14,6 +14,11 @@ struct CardPhotoCropView: View {
 
     @Environment(\.dismiss) private var dismiss
     @StateObject private var editor = CardPhotoCropState()
+    @State private var rotation = 0
+
+    private var displayImage: UIImage {
+        image.rotatedQuarterTurns(rotation)
+    }
 
     private var cardAspect: CGFloat {
         aspect > 0 ? aspect : 1536.0 / 969.0
@@ -24,7 +29,8 @@ struct CardPhotoCropView: View {
             VStack(spacing: 12) {
                 GeometryReader { geometry in
                     let width = max(0, min(geometry.size.width, geometry.size.height * cardAspect))
-                    CardPhotoCropCanvas(image: image, editor: editor)
+                    CardPhotoCropCanvas(image: displayImage, editor: editor)
+                        .id(rotation)
                         .frame(width: width, height: width / cardAspect)
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                         .overlay {
@@ -51,11 +57,17 @@ struct CardPhotoCropView: View {
                     Slider(value: Binding(get: { editor.zoom }, set: { editor.setZoom($0) }), in: 1...5) {
                         Text("缩放")
                     }
-                    .accessibilityValue("\(Int((editor.zoom * 100).rounded())) percent")
+                    .accessibilityValue("\(Int((editor.zoom * 100).rounded()))%")
 
                     Text("\(editor.zoom, specifier: "%.1f")×")
                         .font(.subheadline.monospacedDigit())
                         .fixedSize()
+
+                    Button("旋转") {
+                        rotation = (rotation + 1) % 4
+                        editor.reset()
+                    }
+                    .fixedSize()
 
                     Button("重置") { editor.reset() }
                         .fixedSize()
@@ -242,6 +254,33 @@ final class CardPhotoCropScrollView: UIView, UIScrollViewDelegate {
             image.draw(in: CGRect(x: -crop.minX * scaleX, y: -crop.minY * scaleY,
                                   width: image.size.width * scaleX,
                                   height: image.size.height * scaleY))
+        }
+    }
+}
+
+
+private extension UIImage {
+    func rotatedQuarterTurns(_ turns: Int) -> UIImage {
+        let normalized = ((turns % 4) + 4) % 4
+        guard normalized != 0 else { return self }
+        var output = self
+        for _ in 0..<normalized {
+            output = output.rotatedOnce()
+        }
+        return output
+    }
+
+    private func rotatedOnce() -> UIImage {
+        let newSize = CGSize(width: size.height, height: size.width)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: newSize, format: format).image { context in
+            let cg = context.cgContext
+            cg.translateBy(x: newSize.width / 2, y: newSize.height / 2)
+            cg.rotate(by: .pi / 2)
+            cg.translateBy(x: -size.width / 2, y: -size.height / 2)
+            draw(in: CGRect(origin: .zero, size: size))
         }
     }
 }

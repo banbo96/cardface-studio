@@ -8,7 +8,7 @@ final class WalletService: ObservableObject {
     @Published var status = "尚未扫描"
     @Published var errorMessage: String?
     @Published var log: [String] = []
-    @Published var thumbnailRevision = 0
+    @Published private(set) var thumbnailRevisions: [String: Int] = [:]
     @Published var lastRestoreUndo: RestoreUndo?
     @Published var lastScanAt: Date?
     @Published var applyStage: String?
@@ -121,7 +121,7 @@ final class WalletService: ObservableObject {
                 }
                 let art = ((try? fm.contentsOfDirectory(
                     at: snapshot, includingPropertiesForKeys: nil, options: []
-                )) ?? []).filter { isArtName($0.lastPathComponent) }
+                )) ?? []).filter { Self.isArtName($0.lastPathComponent) }
                 if art.isEmpty {
                     try? fm.removeItem(at: snapshot)
                     removed += 1
@@ -394,7 +394,11 @@ final class WalletService: ObservableObject {
     func invalidateThumbnail(_ cardID: String) {
         thumbnailCache.removeObject(forKey: cardID as NSString)
         try? FileManager.default.removeItem(at: thumbnailURL(cardID))
-        thumbnailRevision += 1
+        thumbnailRevisions[cardID, default: 0] += 1
+    }
+
+    func thumbnailRevision(for cardID: String) -> Int {
+        thumbnailRevisions[cardID] ?? 0
     }
 
     func backupThumbnail(for entry: BackupEntry) async -> UIImage? {
@@ -551,7 +555,7 @@ final class WalletService: ObservableObject {
                 break
             }
             progress(index, items.count)
-            let outcome = await apply(cardID: item.card.id, image: item.image)
+            let outcome = await apply(cardID: item.card.id, image: item.image, recordHistory: false)
             if outcome.ok {
                 successes.append((item.card, outcome))
                 results.append(BatchApplyResult(
@@ -590,6 +594,13 @@ final class WalletService: ObservableObject {
                 }
             }
             rolledBack = rollbackOK
+        }
+
+        if !failed {
+            for (card, outcome) in successes {
+                recordHistory(cardID: card.id, action: "批量更换", ok: true,
+                              snapshot: outcome.snapshot, message: nil)
+            }
         }
 
         progress(items.count, items.count)
@@ -641,23 +652,40 @@ final class WalletService: ObservableObject {
         return docs.appendingPathComponent("WalletBackup", isDirectory: true)
     }
 
-    func safeToken(_ cardID: String) -> String {
+    nonisolated static func safeToken(_ cardID: String) -> String {
         cardID
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "=", with: "_")
     }
 
-    private func isArtName(_ name: String) -> Bool {
+    func safeToken(_ cardID: String) -> String {
+        Self.safeToken(cardID)
+    }
+
+    nonisolated private static func isArtName(_ name: String) -> Bool {
         ["cardBackgroundCombined", "background", "diffuse", "strip"].contains {
             name.hasPrefix($0)
         }
     }
 
     func loadBackups() -> [BackupEntry] {
+        Self.scanBackups(root: walletBackupDirectory, cards: cards)
+    }
+
+    /// Scan the backup directory off the main thread, then return the mapped entries.
+    func loadBackupsAsync() async -> [BackupEntry] {
+        let root = walletBackupDirectory
+        let snapshot = cards
+        return await Task.detached(priority: .userInitiated) {
+            Self.scanBackups(root: root, cards: snapshot)
+        }.value
+    }
+
+    nonisolated private static func scanBackups(root: URL, cards: [WalletCard]) -> [BackupEntry] {
         let fm = FileManager.default
         guard let dirs = try? fm.contentsOfDirectory(
-            at: walletBackupDirectory,
+            at: root,
             includingPropertiesForKeys: [.isDirectoryKey, .contentModificationDateKey],
             options: [.skipsHiddenFiles]
         ) else { return [] }
@@ -699,7 +727,7 @@ final class WalletService: ObservableObject {
                 ?? "未知卡片 · \(safeID.prefix(8))…"
 
             if let card, meta == nil {
-                writeBackupMetadata(card: card, safeID: safeID)
+                writeBackupMetadata(card: card, safeID: safeID, root: root)
             }
 
             entries.append(BackupEntry(
@@ -709,15 +737,20 @@ final class WalletService: ObservableObject {
                 fileCount: count,
                 totalSize: total,
                 modified: values?.contentModificationDate,
-                versions: loadVersions(dir),
+                versions: scanVersions(dir),
                 isMatched: card != nil
             ))
         }
-        return entries.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        return entries.sorted {
+            let left = $0.modified ?? .distantPast
+            let right = $1.modified ?? .distantPast
+            if left != right { return left > right }
+            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
     }
 
-    private func writeBackupMetadata(card: WalletCard, safeID: String) {
-        let dir = walletBackupDirectory.appendingPathComponent(safeID, isDirectory: true)
+    nonisolated private static func writeBackupMetadata(card: WalletCard, safeID: String, root: URL) {
+        let dir = root.appendingPathComponent(safeID, isDirectory: true)
         let payload: [String: Any] = [
             "cardID": card.id,
             "name": card.name,
@@ -728,7 +761,7 @@ final class WalletService: ObservableObject {
         try? data.write(to: dir.appendingPathComponent("cardface-meta.json"), options: .atomic)
     }
 
-    private func loadVersions(_ cardDir: URL) -> [BackupVersion] {
+    nonisolated private static func scanVersions(_ cardDir: URL) -> [BackupVersion] {
         let fm = FileManager.default
         let snapshots = cardDir.appendingPathComponent("snapshots", isDirectory: true)
         guard let dirs = try? fm.contentsOfDirectory(

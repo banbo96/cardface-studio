@@ -239,6 +239,11 @@ struct ContentView: View {
                 Text("仅限本人设备与本人卡片 · 修改前自动备份")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if let last = service.lastScanAt, !service.isScanning {
+                    Text("上次扫描：\(AppFormat.dateTime(last))")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
             if service.isScanning {
                 Spacer()
@@ -290,7 +295,7 @@ struct CardRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(card.name)，\(card.organization)，\(card.hasBackup ? "有备份" : "无备份")")
-        .task(id: service.thumbnailRevision) {
+        .task(id: service.thumbnailRevision(for: card.id)) {
             image = await service.thumbnail(cardID: card.id)
         }
         .contextMenu {
@@ -569,6 +574,7 @@ struct CardDetailView: View {
             }
             .buttonStyle(.borderedProminent)
             .disabled(selectedImage == nil || isBusy || card.isDynamicCard)
+            .accessibilityHint("备份原卡面并写入新卡面")
 
             Button {
                 alert = AlertItem(
@@ -585,6 +591,7 @@ struct CardDetailView: View {
             }
             .buttonStyle(.bordered)
             .disabled(!hasBackup || isBusy)
+            .accessibilityHint("从原始备份恢复当前卡面")
 
             if service.lastRestoreUndo?.cardID == card.id {
                 Button {

@@ -120,6 +120,7 @@ struct BatchApplyView: View {
                             Text(stage)
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
+                                .accessibilityLabel("当前阶段：\(stage)")
                         }
                         Button("取消剩余", role: .destructive) {
                             batchTask?.cancel()

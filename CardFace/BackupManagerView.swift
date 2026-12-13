@@ -449,8 +449,11 @@ struct BackupManagerView: View {
     }
 
     private func reload() {
-        backups = service.loadBackups()
-        totalBackupBytes = backups.reduce(0) { $0 + Int64($1.totalSizeWithVersions) }
+        Task {
+            let entries = await service.loadBackupsAsync()
+            backups = entries
+            totalBackupBytes = entries.reduce(0) { $0 + Int64($1.totalSizeWithVersions) }
+        }
     }
 
     private func rescan() {

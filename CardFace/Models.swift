@@ -1,6 +1,6 @@
 import Foundation
 
-struct WalletCard: Identifiable, Equatable {
+struct WalletCard: Identifiable, Equatable, Sendable {
     let id: String
     let name: String
     let organization: String
@@ -149,14 +149,14 @@ enum AppFormat {
     }
 }
 
-struct BackupVersion: Identifiable {
+struct BackupVersion: Identifiable, Sendable {
     let id: String          // snapshot directory name
     let fileCount: Int
     let totalSize: Int
     let modified: Date?
 }
 
-struct BackupEntry: Identifiable {
+struct BackupEntry: Identifiable, Sendable {
     let id: String          // safe backup directory name
     let cardID: String?
     let name: String
