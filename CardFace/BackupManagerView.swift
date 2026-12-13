@@ -91,16 +91,6 @@ struct BackupManagerView: View {
     @State private var showImporter = false
     @State private var exportDocument: BackupDocument?
     @State private var totalBackupBytes: Int64 = 0
-    @State private var searchText = ""
-
-    private var visibleBackups: [BackupEntry] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return backups }
-        return backups.filter {
-            $0.name.localizedCaseInsensitiveContains(query)
-                || ($0.cardID?.localizedCaseInsensitiveContains(query) ?? false)
-        }
-    }
 
     var body: some View {
         List {
@@ -108,8 +98,6 @@ struct BackupManagerView: View {
         }
         .navigationTitle("备份管理")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always),
-                    prompt: "搜索备份卡名")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -204,15 +192,6 @@ struct BackupManagerView: View {
         } else {
             storageSection
             backupSection
-            if visibleBackups.isEmpty {
-                Section {
-                    ContentUnavailableView(
-                        "没有匹配的备份",
-                        systemImage: "magnifyingglass",
-                        description: Text("换个搜索词试试。")
-                    )
-                }
-            }
         }
     }
 
@@ -244,7 +223,7 @@ struct BackupManagerView: View {
 
     private var backupSection: some View {
         Section {
-            ForEach(visibleBackups) { entry in
+            ForEach(backups) { entry in
                 row(entry)
             }
         } footer: {

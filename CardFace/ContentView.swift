@@ -9,7 +9,7 @@ struct ContentView: View {
     @State private var showDisclaimer = false
     @State private var showSignatureAlert = false
     @State private var signatureAlertShown = false
-    @State private var searchText = ""
+    @State private var selectedTab = 0
     @State private var cardFilter: CardFilter = .all
 
     private var bankCards: [WalletCard] { service.cards.filter { $0.isModifiable && !$0.isTransit } }
@@ -17,33 +17,25 @@ struct ContentView: View {
     private var modifiableCards: [WalletCard] { service.cards.filter(\.isModifiable) }
 
     private var filteredBankCards: [WalletCard] {
-        guard cardFilter != .transit else { return [] }
-        return bankCards.filter { matchesSearch($0) }
+        cardFilter == .transit ? [] : bankCards
     }
 
     private var filteredTransitCards: [WalletCard] {
-        guard cardFilter != .bank else { return [] }
-        return transitCards.filter { matchesSearch($0) }
-    }
-
-    private func matchesSearch(_ card: WalletCard) -> Bool {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return true }
-        return card.name.localizedCaseInsensitiveContains(query)
-            || card.organization.localizedCaseInsensitiveContains(query)
+        cardFilter == .bank ? [] : transitCards
     }
 
     var body: some View {
-        NavigationStack {
-            List {
+        TabView(selection: $selectedTab) {
+            NavigationStack {
+                List {
                 Section {
                     statusHeader
                 }
 
                 if SignatureIdentity.statusLevel != .ok {
                     Section {
-                        NavigationLink {
-                            AboutView(service: service)
+                        Button {
+                            selectedTab = 1
                         } label: {
                             HStack(alignment: .top, spacing: 8) {
                                 Image(systemName: SignatureIdentity.canScan
@@ -112,7 +104,7 @@ struct ContentView: View {
                         ContentUnavailableView(
                             "没有匹配的卡片",
                             systemImage: "magnifyingglass",
-                            description: Text("换个搜索词，或切换筛选条件。")
+                            description: Text("切换筛选条件试试。")
                         )
                     }
                 }
@@ -120,7 +112,7 @@ struct ContentView: View {
                 if let error = service.errorMessage {
                     Section("错误") {
                         Text(error).font(.footnote).foregroundStyle(.red)
-                        Text("扫描失败时请到“关于”页检查签名身份：应用标识必须与签名 App ID 匹配；匹配的 Ad Hoc 可先尝试，若失败请改用 Apple Development。")
+                        Text("扫描失败时请到“故障排查”页检查签名身份：应用标识必须与签名 App ID 匹配；匹配的 Ad Hoc 可先尝试，若失败请改用 Apple Development。")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                         if !service.log.isEmpty {
@@ -151,11 +143,6 @@ struct ContentView: View {
                     } label: {
                         Label("更换记录", systemImage: "clock.arrow.circlepath")
                     }
-                    NavigationLink {
-                        RepairGuideView(service: service)
-                    } label: {
-                        Label("错误修复向导", systemImage: "wrench.and.screwdriver")
-                    }
                 }
 
                 Section {
@@ -171,9 +158,6 @@ struct ContentView: View {
                 }
             }
             .refreshable { await service.scanAsync() }
-            .searchable(text: $searchText,
-                        placement: .navigationBarDrawer(displayMode: .always),
-                        prompt: "搜索卡名或机构")
             .navigationTitle("卡面工坊")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -189,9 +173,6 @@ struct ContentView: View {
                         Image(systemName: "arrow.clockwise")
                     }
                     .disabled(service.isScanning)
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    NavigationLink { AboutView(service: service) } label: { Image(systemName: "info.circle") }
                 }
             }
             .onAppear {
@@ -230,6 +211,15 @@ struct ContentView: View {
                 Text(SignatureIdentity.statusText +
                      "\n\nIPA 的应用标识（Bundle ID）必须与签名描述文件（profile）的 App ID 一致（或使用通配符）。请先用 scripts/set-bundle-id.sh 改 IPA，再重新签名。\n\n匹配的 Ad Hoc 签名也可尝试；Apple Development 更稳。不要用 LiveContainer。")
             }
+            }
+            .tabItem { Label("卡面", systemImage: "creditcard") }
+            .tag(0)
+
+            NavigationStack {
+                TroubleshootView(service: service)
+            }
+            .tabItem { Label("故障排查", systemImage: "wrench.and.screwdriver") }
+            .tag(1)
         }
     }
 
@@ -368,11 +358,6 @@ struct Badge: View {
     }
 }
 
-struct PreviewImage: Identifiable {
-    let id = UUID()
-    let image: UIImage
-}
-
 enum CardFilter: String, CaseIterable, Identifiable {
     case all
     case bank
@@ -405,8 +390,6 @@ struct CardDetailView: View {
     @State private var cropAspect: CGFloat = 1536.0 / 969.0
     @State private var artSizeText = "读取中…"
     @State private var showFileImporter = false
-    @State private var targetSize = CGSize(width: 1536, height: 969)
-    @State private var previewItem: PreviewImage?
 
     private var hasBackup: Bool { backupKnown ?? card.hasBackup }
 
@@ -446,7 +429,6 @@ struct CardDetailView: View {
                 currentImageLoaded = true
             }
             let sizes = await service.artSizes(cardID: card.id)
-            targetSize = sizes.threeX
             cropAspect = sizes.threeX.width / max(sizes.threeX.height, 1)
             artSizeText = "\(Int(sizes.threeX.width))×\(Int(sizes.threeX.height))"
         }
@@ -464,27 +446,6 @@ struct CardDetailView: View {
             allowsMultipleSelection: false
         ) { result in
             handleFileImport(result)
-        }
-        .sheet(item: $previewItem) { item in
-            NavigationStack {
-                VStack(spacing: 12) {
-                    Image(uiImage: item.image)
-                        .resizable()
-                        .scaledToFit()
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
-                        .padding()
-                    Text("这是按 \(artSizeText) 渲染的最终效果。")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                .navigationTitle("最终效果")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("完成") { previewItem = nil }
-                    }
-                }
-            }
         }
         .alert(item: $alert) { item in
             if let action = item.action, let actionTitle = item.actionTitle {
@@ -591,18 +552,6 @@ struct CardDetailView: View {
 
     private var applyButtons: some View {
         VStack(spacing: 10) {
-            if selectedImage != nil {
-                Button {
-                    previewFinal()
-                } label: {
-                    Label("查看最终效果", systemImage: "eye")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 11)
-                }
-                .buttonStyle(.bordered)
-                .disabled(isBusy || card.isDynamicCard)
-            }
-
             Button {
                 alert = AlertItem(
                     title: "应用新卡面？",
@@ -710,15 +659,9 @@ struct CardDetailView: View {
             return
         }
         let sizes = await service.artSizes(cardID: card.id)
-        targetSize = sizes.threeX
         cropAspect = sizes.threeX.width / max(sizes.threeX.height, 1)
         cropSource = image
         showCrop = true
-    }
-
-    private func previewFinal() {
-        guard let selectedImage else { return }
-        previewItem = PreviewImage(image: ImageEngine.resizedImage(selectedImage, size: targetSize))
     }
 
     private func apply() {
@@ -846,7 +789,7 @@ struct DisclaimerView: View {
     }
 }
 
-struct AboutView: View {
+struct TroubleshootView: View {
     @ObservedObject var service: WalletService
     @State private var health: [HealthCheckItem] = []
     @State private var isChecking = false
@@ -973,6 +916,17 @@ struct AboutView: View {
                 }
             }
 
+            Section("错误修复") {
+                NavigationLink {
+                    RepairGuideView(service: service)
+                } label: {
+                    Label("打开错误修复向导", systemImage: "wrench.and.screwdriver")
+                }
+                Text("按签名、XPC 4097、Passes 权限、备份损坏、漏洞已修补、动态卡等分类给步骤。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("卡面工坊 \(AppVersion.short)") {
                 Text("自动发现钱包中的银行卡/交通卡，从相册选择图片，裁剪为 1536×969，备份原卡面后写入本地缓存。")
             }
@@ -990,8 +944,11 @@ struct AboutView: View {
             }
             Section("开源与许可") {
                 Text("hotd0g：Simon Münch（lostfnm），GPL-3.0。")
+                Link("hotd0g GitHub", destination: URL(string: "https://github.com/lostfnm/hotd0g")!)
                 Text("裁剪组件参考 AirCard-iOS（Mak5er），MIT。")
+                Link("AirCard-iOS GitHub", destination: URL(string: "https://github.com/Mak5er/AirCard-iOS")!)
                 Text("本应用仅本地运行，不联网。")
+                Link("本项目 GitHub", destination: URL(string: "https://github.com/banbo96/cardface-studio")!)
             }
             Section {
                 Text(AppVersion.authorLine)
@@ -1000,7 +957,7 @@ struct AboutView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .navigationTitle("关于")
+        .navigationTitle("故障排查")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
