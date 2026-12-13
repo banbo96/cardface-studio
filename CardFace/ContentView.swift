@@ -955,12 +955,10 @@ struct AboutView: View {
                 Text("北京、上海、广州、西安、苏州、长沙等城市的交通卡可通过当地交通卡应用免费更换卡面；银行卡目前没有官方自定义入口。")
             }
             Section("开源与许可") {
-                Text("hotd0g：Simon Münch（lostfnm），GPL-3.0。")
-                Link("hotd0g GitHub", destination: URL(string: "https://github.com/lostfnm/hotd0g")!)
-                Text("裁剪组件参考 AirCard-iOS（Mak5er），MIT。")
-                Link("AirCard-iOS GitHub", destination: URL(string: "https://github.com/Mak5er/AirCard-iOS")!)
+                Text("hotd0g：Simon Münch（lostfnm），GPL-3.0。\n[GitHub 地址](https://github.com/lostfnm/hotd0g)")
+                Text("裁剪组件参考 AirCard-iOS（Mak5er），MIT。\n[GitHub 地址](https://github.com/Mak5er/AirCard-iOS)")
+                Text("本项目 GitHub 地址：\n[banbo96/cardface-studio](https://github.com/banbo96/cardface-studio)")
                 Text("本应用仅本地运行，不联网。")
-                Link("本项目 GitHub", destination: URL(string: "https://github.com/banbo96/cardface-studio")!)
             }
             Section {
                 Text(AppVersion.authorLine)
