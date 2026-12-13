@@ -91,6 +91,7 @@ struct BackupManagerView: View {
     @State private var showImporter = false
     @State private var exportDocument: BackupDocument?
     @State private var totalBackupBytes: Int64 = 0
+    @State private var isLoadingBackups = false
 
     var body: some View {
         List {
@@ -181,7 +182,13 @@ struct BackupManagerView: View {
 
     @ViewBuilder
     private var listSections: some View {
-        if backups.isEmpty {
+        if isLoadingBackups && backups.isEmpty {
+            Section {
+                ProgressView("正在读取备份…")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+            }
+        } else if backups.isEmpty {
             Section {
                 ContentUnavailableView(
                     "还没有备份",
@@ -449,10 +456,12 @@ struct BackupManagerView: View {
     }
 
     private func reload() {
+        isLoadingBackups = true
         Task {
             let entries = await service.loadBackupsAsync()
             backups = entries
             totalBackupBytes = entries.reduce(0) { $0 + Int64($1.totalSizeWithVersions) }
+            isLoadingBackups = false
         }
     }
 

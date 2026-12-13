@@ -174,6 +174,11 @@ final class WalletService: ObservableObject {
         try? FileManager.default.removeItem(at: historyURL)
     }
 
+    func deleteHistory(_ record: ChangeRecord) {
+        history.removeAll { $0.id == record.id }
+        saveHistory()
+    }
+
     func runHealthCheck() async -> [HealthCheckItem] {
         var items: [HealthCheckItem] = []
 
@@ -468,23 +473,30 @@ final class WalletService: ObservableObject {
 
     func apply(cardID: String, image: UIImage, recordHistory: Bool = true) async -> ApplyOutcome {
         defer { applyStage = nil }
+        func fail(_ message: String) -> ApplyOutcome {
+            if recordHistory {
+                self.recordHistory(cardID: cardID, action: "更换卡面", ok: false,
+                                   snapshot: nil, message: message)
+            }
+            return ApplyOutcome(ok: false, message: message, snapshot: nil)
+        }
         applyStage = "读取目标尺寸…"
         let sizes = await artSizes(cardID: cardID)
 
         applyStage = "编码 @2x 卡面…"
         await Task.yield()
         guard let png3x = ImageEngine.resizedPNG(image, size: sizes.threeX) else {
-            return ApplyOutcome(ok: false, message: "图片编码失败，请换一张图片重试。", snapshot: nil)
+            return fail("图片编码失败，请换一张图片重试。")
         }
         applyStage = "编码 @3x 卡面…"
         await Task.yield()
         guard let png2x = ImageEngine.resizedPNG(image, size: sizes.twoX) else {
-            return ApplyOutcome(ok: false, message: "图片编码失败，请换一张图片重试。", snapshot: nil)
+            return fail("图片编码失败，请换一张图片重试。")
         }
         applyStage = "生成 PDF 卡面…"
         await Task.yield()
         guard let pdf = ImageEngine.pdf(image, size: sizes.threeX) else {
-            return ApplyOutcome(ok: false, message: "图片编码失败，请换一张图片重试。", snapshot: nil)
+            return fail("图片编码失败，请换一张图片重试。")
         }
 
         applyStage = "检查可用空间…"
@@ -494,11 +506,7 @@ final class WalletService: ObservableObject {
         if available > 0 && available < required {
             let need = ByteCountFormatter.string(fromByteCount: required, countStyle: .file)
             let free = ByteCountFormatter.string(fromByteCount: available, countStyle: .file)
-            return ApplyOutcome(
-                ok: false,
-                message: "可用空间不足：需要约 \(need)，当前可用 \(free)。请先在“备份管理”清理旧快照。",
-                snapshot: nil
-            )
+            return fail("可用空间不足：需要约 \(need)，当前可用 \(free)。请先在“备份管理”清理旧快照。")
         }
 
         applyStage = "备份原图/快照并写入卡面…"
@@ -535,11 +543,11 @@ final class WalletService: ObservableObject {
         }
         let errors = raw["errors"] as? [String] ?? []
         let fallback = raw.str("error")
-        var message = errors.isEmpty ? (fallback.isEmpty ? "写入失败" : fallback) : errors.joined(separator: "\n")
+        var message = Self.localizedErrors(errors, fallback: fallback.isEmpty ? "写入失败" : fallback)
         if raw.bool("rolledBack") {
             message = "写入失败，已自动回滚到原卡面。\n" + message
         }
-        return ApplyOutcome(ok: false, message: message, snapshot: nil)
+        return fail(message)
     }
 
     func applyBatch(items: [(card: WalletCard, image: UIImage)],
@@ -601,6 +609,11 @@ final class WalletService: ObservableObject {
                 recordHistory(cardID: card.id, action: "批量更换", ok: true,
                               snapshot: outcome.snapshot, message: nil)
             }
+        } else {
+            for result in results where !result.ok {
+                recordHistory(cardID: result.cardID, action: "批量更换", ok: false,
+                              snapshot: nil, message: result.message)
+            }
         }
 
         progress(items.count, items.count)
@@ -637,11 +650,12 @@ final class WalletService: ObservableObject {
                                 snapshot: snapshot.isEmpty ? nil : snapshot)
         }
         let errors = raw["errors"] as? [String] ?? []
-        return ApplyOutcome(
-            ok: false,
-            message: errors.isEmpty ? "还原失败（可能没有备份）" : errors.joined(separator: "\n"),
-            snapshot: nil
-        )
+        let message = Self.localizedErrors(errors, fallback: "还原失败（可能没有备份）")
+        if recordHistory {
+            self.recordHistory(cardID: cardID, action: "还原原卡面", ok: false,
+                               snapshot: nil, message: message)
+        }
+        return ApplyOutcome(ok: false, message: message, snapshot: nil)
     }
 
     // MARK: - Backup management
@@ -1065,12 +1079,13 @@ final class WalletService: ObservableObject {
         }
         let errors = raw["errors"] as? [String] ?? []
         let fallback = raw.str("error")
-        return ApplyOutcome(
-            ok: false,
-            message: errors.isEmpty ? (fallback.isEmpty ? "还原快照失败" : fallback)
-                                    : errors.joined(separator: "\n"),
-            snapshot: nil
-        )
+        let message = Self.localizedErrors(errors,
+                                           fallback: fallback.isEmpty ? "还原快照失败" : fallback)
+        if recordHistory {
+            self.recordHistory(cardID: cardID, action: "还原快照", ok: false,
+                               snapshot: nil, message: message)
+        }
+        return ApplyOutcome(ok: false, message: message, snapshot: nil)
     }
 
     func undoLastRestore() async -> ApplyOutcome {
@@ -1084,6 +1099,9 @@ final class WalletService: ObservableObject {
             recordHistory(cardID: undo.cardID, action: "撤销还原", ok: true,
                           snapshot: outcome.snapshot,
                           message: "已撤销到还原前卡面")
+        } else {
+            recordHistory(cardID: undo.cardID, action: "撤销还原", ok: false,
+                          snapshot: nil, message: outcome.message)
         }
         lastRestoreUndo = nil
         return outcome
@@ -1122,12 +1140,13 @@ final class WalletService: ObservableObject {
         }
         let errors = raw["errors"] as? [String] ?? []
         let fallback = raw.str("error")
-        return ApplyOutcome(
-            ok: false,
-            message: errors.isEmpty ? (fallback.isEmpty ? "备份还原失败" : fallback)
-                                    : errors.joined(separator: "\n"),
-            snapshot: nil
-        )
+        let message = Self.localizedErrors(errors,
+                                           fallback: fallback.isEmpty ? "备份还原失败" : fallback)
+        if recordHistory {
+            self.recordHistory(cardID: card.id, action: "关联备份还原", ok: false,
+                               snapshot: nil, message: message)
+        }
+        return ApplyOutcome(ok: false, message: message, snapshot: nil)
     }
 
     @discardableResult
@@ -1186,6 +1205,34 @@ final class WalletService: ObservableObject {
         return combined.contains("4097") || combined.contains("no reply") ||
                combined.contains("interrupt") || combined.contains("carrier") ||
                combined.contains("voiceshortcuts") || combined.contains("grant")
+    }
+
+    nonisolated private static func localizedBridgeMessage(_ raw: String) -> String {
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return "操作失败" }
+        let lower = value.lowercased()
+        if lower.contains("rollback") { return "回滚到操作前状态失败" }
+        if lower.contains("snapshot") && lower.contains("read") { return "读取卡面快照失败" }
+        if lower.contains("snapshot") { return "保存当前卡面快照失败" }
+        if lower.contains("backup") && lower.contains("read") { return "读取原卡面备份失败" }
+        if lower.contains("backup") { return "备份原卡面失败" }
+        if lower.contains("verify") { return "写入后校验失败" }
+        if lower.contains("rename") { return "替换卡面文件失败" }
+        if lower.contains("write") { return "写入卡面文件失败" }
+        if lower.contains("read") { return "读取卡面文件失败" }
+        if lower.contains("grant") { return "无法取得钱包文件访问权限" }
+        if lower.contains("no-backup") { return "没有可用备份" }
+        if lower.contains("no-snapshot") { return "没有可用快照" }
+        if lower.contains("no-art-files") { return "没有找到可替换的卡面文件" }
+        if lower.contains("not-a-directory") { return "钱包卡面目录不存在" }
+        if lower.contains("input") { return "参数错误" }
+        return value
+    }
+
+    nonisolated private static func localizedErrors(_ errors: [String], fallback: String) -> String {
+        let mapped = errors.map(localizedBridgeMessage)
+        if !mapped.isEmpty { return mapped.joined(separator: "\n") }
+        return localizedBridgeMessage(fallback)
     }
 
     nonisolated private static func friendlyError(_ dict: [AnyHashable: Any]) -> String {

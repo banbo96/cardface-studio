@@ -1,8 +1,8 @@
-# CardFace Studio 1.2（Build 37）
+# CardFace Studio 1.2（Build 38）
 
 一个在本人设备上自定义 Apple Wallet 银行卡/交通卡卡面的 iOS App。通过公开的 hotd0g 沙盒逃逸修改 Wallet 本地卡面缓存；不联网、不上传数据。
 
-## 本次更新（Build 37）
+## 本次更新（Build 38）
 
 - 快照治理：原始备份永久保留，历史快照只保留最近 3 份；增加备份总占用显示、清理入口和磁盘空间预检。
 - 还原保护：还原原图/快照前先保存当前卡面，支持“撤销还原”。
@@ -40,8 +40,8 @@
 
 ## 发布资产
 
-- `CardFace-1.2-build37-unsigned.ipa`：**未签名 IPA**
-- `CardFace-1.2-build37-unsigned.ipa.sha256`：SHA-256 校验
+- `CardFace-1.2-build38-unsigned.ipa`：**未签名 IPA**
+- `CardFace-1.2-build38-unsigned.ipa.sha256`：SHA-256 校验
 - `simulator-smoke.png`：CI 模拟器启动冒烟截图
 
 > **重要：未签名 IPA 不能直接安装运行。** GitHub Actions Runner 没有你的证书/profile。请使用你自己的 Apple ID 重签后再安装；不要把签名 IPA/描述文件公开。

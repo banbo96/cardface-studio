@@ -16,6 +16,19 @@ struct HistoryView: View {
             } else {
                 ForEach(service.history) { record in
                     row(record)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button(role: .destructive) {
+                                alert = AlertItem(
+                                    title: "删除这条记录？",
+                                    message: "只删除记录，不影响备份、快照或当前卡面。",
+                                    actionTitle: "删除",
+                                    destructive: true,
+                                    action: { service.deleteHistory(record) }
+                                )
+                            } label: {
+                                Label("删除", systemImage: "trash")
+                            }
+                        }
                 }
             }
         }
